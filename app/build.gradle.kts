@@ -50,6 +50,6 @@ dependencies {
     compileOnly(libs.libxposed.api)
     implementation(libs.libxposed.service)
     implementation(libs.material)
-    implementation(libs.androidx.recyclerview)
-    implementation(libs.androidx.annotation)
+    implementation(libs.recyclerview)
+    implementation(libs.annotation)
 }
