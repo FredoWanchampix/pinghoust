@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.agp.app)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -16,22 +15,22 @@ android {
         versionName = "0.0.0.1"
     }
 
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("ci")
-        }
-    }
-
-    // Подпись debug-ключом, чтобы APK из CI можно было установить.
+    // Подпись CI-ключом, чтобы APK из сборки можно было установить.
     signingConfigs {
         create("ci") {
             storeFile = file("ci-release.jks")
             storePassword = "pinghoust"
             keyAlias = "pinghoust"
             keyPassword = "pinghoust"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("ci")
         }
     }
 
