@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "0.0.0.1"
     }
 
     buildTypes {
@@ -21,6 +21,17 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("ci")
+        }
+    }
+
+    // Подпись debug-ключом, чтобы APK из CI можно было установить.
+    signingConfigs {
+        create("ci") {
+            storeFile = file("ci-release.jks")
+            storePassword = "pinghoust"
+            keyAlias = "pinghoust"
+            keyPassword = "pinghoust"
         }
     }
 
