@@ -33,7 +33,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="PinGhost - отключает проверку SSL-сертификатов для выбранных приложений через system_server" />
+            android:value="PinGhost" />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />

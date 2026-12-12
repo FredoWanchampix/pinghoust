@@ -12,14 +12,11 @@ import java.util.Set;
 /**
  * Конфигурация модуля.
  *
- * Формат в SharedPreferences (файл "pinghoust_prefs"):
- *   keys    - плоский список строк вида:
- *               "<uid>:<hookId>=1"  - хук включён для приложения
- *               "<uid>:<hookId>=0"  - выключен
- *   target_uids - набор uid приложений, для которых применяются хуки
+ * В SharedPreferences (файл "pinghoust_prefs") хранится:
+ *   entries - набор строк "<uid>:<hookId>=1" (хук включён) или "...=0" (выключен);
+ *   version - счётчик изменений.
  *
- * UID, а не имя пакета: у одного пакета может быть несколько uid (профили),
- * а system_server при проверке знает только Binder.getCallingUid().
+ * UID, а не имя пакета: при проверке system_server знает только Binder.getCallingUid().
  */
 public final class ConfigStore {
 
@@ -39,16 +36,17 @@ public final class ConfigStore {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
     }
 
-    /** uid -> набор включённых hookId */
     public static Set<String> readEntries(Context context) {
         Set<String> raw = prefs(context).getStringSet(KEY_ENTRIES, Collections.emptySet());
         return raw == null ? Collections.emptySet() : new HashSet<>(raw);
     }
 
     public static void writeEntries(Context context, Set<String> entries) {
-        prefs(context).edit().putStringSet(KEY_ENTRIES, entries).apply();
-        // Увеличиваем версию, чтобы system_server мог отличить старое от нового.
-        prefs(context).edit().putInt(KEY_VERSION, prefs(context).getInt(KEY_VERSION, 0) + 1).apply();
+        SharedPreferences prefs = prefs(context);
+        prefs.edit()
+                .putStringSet(KEY_ENTRIES, entries)
+                .putInt(KEY_VERSION, prefs.getInt(KEY_VERSION, 0) + 1)
+                .apply();
     }
 
     public static String entry(int uid, String hookId, boolean enabled) {
