@@ -53,7 +53,17 @@ object HookStatsReader {
         for (target in targets) {
             for (hookId in target.enabledHooks) {
                 if (rows.none { it.uid == target.uid && it.hookId == hookId }) {
-                    result.add(Row(target.uid, hookId, HookStats.Status.NOT_TRIGGERED, target.packageName))
+                    // Заглушка: реального вызова не было, поэтому count = 0 и нет времени.
+                    result.add(
+                        Row(
+                            uid = target.uid,
+                            hookId = hookId,
+                            status = HookStats.Status.NOT_TRIGGERED,
+                            detail = target.packageName,
+                            updatedAt = 0L,
+                            count = 0,
+                        )
+                    )
                 }
             }
         }

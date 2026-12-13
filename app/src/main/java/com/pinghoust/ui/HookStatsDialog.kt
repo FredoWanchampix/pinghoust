@@ -190,11 +190,10 @@ private fun groupSummary(list: List<HookStatsReader.Row>): String {
 /** Время и число срабатываний. */
 @Composable
 private fun metaLine(row: HookStatsReader.Row): String {
-    val time = if (row.updatedAt > 0) {
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(row.updatedAt))
-    } else {
-        "?"
+    if (row.updatedAt <= 0) {
+        return stringResource(R.string.stats_meta_no_calls)
     }
+    val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(row.updatedAt))
     return stringResource(R.string.stats_meta, time, row.count)
 }
 
