@@ -103,6 +103,13 @@ object HookStats {
     fun get(uid: Int, hookId: String): Entry? =
         STATS[uid]?.values?.firstOrNull { it.hookId == hookId }
 
+    /** Есть ли успешная запись именно по этому методу в категории. */
+    @JvmStatic
+    fun isApplied(uid: Int, hookId: String, member: String): Boolean =
+        STATS[uid]?.values?.any {
+            it.hookId == hookId && it.member == member && it.status.severity == Severity.SUCCESS
+        } == true
+
     /** Сериализация: строки "uid|hookId|status|updatedAt|count|member|detail". */
     @JvmStatic
     fun serialize(): Array<String> {
