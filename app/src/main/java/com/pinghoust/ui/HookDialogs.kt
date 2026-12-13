@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ fun HookEditorDialog(
                             Text(stringResource(R.string.disable_all))
                         }
                     }
+                    HorizontalDivider()
                 }
                 for (category in HookCatalog.Category.entries) {
                     val hooks = all.filter { it.category == category }
@@ -66,14 +68,19 @@ fun HookEditorDialog(
                         Text(
                             category.label,
                             style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                         )
                     }
                     items(hooks, key = { it.id }) { hook ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(hook.title, style = MaterialTheme.typography.bodyLarge)
-                                Text(hook.summary, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    hook.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             TextButton(onClick = { onInfo(hook.id) }) { Text("?") }
                             Switch(
@@ -83,6 +90,7 @@ fun HookEditorDialog(
                                 },
                             )
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }

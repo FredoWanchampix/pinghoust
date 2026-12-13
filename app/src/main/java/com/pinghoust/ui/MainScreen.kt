@@ -20,13 +20,14 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -190,7 +191,7 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
                     headlineContent = { Text(target.label, fontWeight = FontWeight.SemiBold) },
                     supportingContent = {
                         Column {
-                            Text(target.packageName)
+                            Text(target.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(R.string.hooks_count, target.enabledHooks.size, HookCatalog.all().size))
                         }
                     },
@@ -204,6 +205,9 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
                             }
                         }
                     },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
                 )
             }
         }
@@ -215,33 +219,26 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
 private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            SectionTitle(stringResource(R.string.status_title))
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusRow(stringResource(R.string.status_module), stringResource(R.string.module_inactive))
-                    StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
-                    StatusRow(stringResource(R.string.status_targets), state.targets.size.toString())
-                    StatusRow(stringResource(R.string.status_hooks), HookCatalog.all().size.toString())
-                }
+            SectionCard(stringResource(R.string.status_title)) {
+                StatusRow(stringResource(R.string.status_module), stringResource(R.string.module_inactive))
+                StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
+                StatusRow(stringResource(R.string.status_targets), state.targets.size.toString())
+                StatusRow(stringResource(R.string.status_hooks), HookCatalog.all().size.toString())
             }
         }
         item {
-            SectionTitle(stringResource(R.string.appearance_title))
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ThemePicker(state, viewModel)
-                    HorizontalDivider()
-                    LanguagePicker(state, viewModel)
-                }
+            SectionCard(stringResource(R.string.appearance_title)) {
+                ThemePicker(state, viewModel)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LanguagePicker(state, viewModel)
             }
         }
         item {
-            SectionTitle(stringResource(R.string.actions_title))
-            FilledTonalButton(
+            Button(
                 onClick = { viewModel.clearTargets() },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -250,23 +247,43 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
             }
         }
         item {
-            SectionTitle(stringResource(R.string.about_title))
-            Text(stringResource(R.string.about_text), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.how_to_title), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.how_to_text), style = MaterialTheme.typography.bodyMedium)
+            SectionCard(stringResource(R.string.about_title)) {
+                Text(stringResource(R.string.about_text), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.how_to_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(stringResource(R.string.how_to_text), style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
 
+/** Карточка раздела: заголовок над поверхностью surfaceContainerHigh. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 6.dp),
-    )
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
@@ -281,28 +298,20 @@ private fun StatusRow(label: String, value: String) {
 private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
     Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.bodyLarge)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = state.themeVariant == ThemeVariant.DYNAMIC,
-            onClick = { viewModel.setThemeVariant(ThemeVariant.DYNAMIC) },
-            label = { Text(stringResource(R.string.theme_dynamic)) },
-        )
-        FilterChip(
-            selected = state.themeVariant == ThemeVariant.BLUE,
-            onClick = { viewModel.setThemeVariant(ThemeVariant.BLUE) },
-            label = { Text(stringResource(R.string.theme_blue)) },
-        )
+        ThemeChip(stringResource(R.string.theme_dynamic), state.themeVariant == ThemeVariant.DYNAMIC) {
+            viewModel.setThemeVariant(ThemeVariant.DYNAMIC)
+        }
+        ThemeChip(stringResource(R.string.theme_blue), state.themeVariant == ThemeVariant.BLUE) {
+            viewModel.setThemeVariant(ThemeVariant.BLUE)
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = state.themeVariant == ThemeVariant.GREEN,
-            onClick = { viewModel.setThemeVariant(ThemeVariant.GREEN) },
-            label = { Text(stringResource(R.string.theme_green)) },
-        )
-        FilterChip(
-            selected = state.themeVariant == ThemeVariant.PURPLE,
-            onClick = { viewModel.setThemeVariant(ThemeVariant.PURPLE) },
-            label = { Text(stringResource(R.string.theme_purple)) },
-        )
+        ThemeChip(stringResource(R.string.theme_green), state.themeVariant == ThemeVariant.GREEN) {
+            viewModel.setThemeVariant(ThemeVariant.GREEN)
+        }
+        ThemeChip(stringResource(R.string.theme_purple), state.themeVariant == ThemeVariant.PURPLE) {
+            viewModel.setThemeVariant(ThemeVariant.PURPLE)
+        }
     }
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         SegmentedButton(
@@ -326,19 +335,37 @@ private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
     }
 }
 
+/** Чип темы: выбранный - заливка secondaryContainer, иначе контур. */
+@Composable
+private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outline,
+            selectedBorderColor = MaterialTheme.colorScheme.secondary,
+        ),
+    )
+}
+
 @Composable
 private fun LanguagePicker(state: MainUiState, viewModel: MainViewModel) {
     Text(stringResource(R.string.language_title), style = MaterialTheme.typography.bodyLarge)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = state.language == "ru",
-            onClick = { viewModel.setLanguage("ru") },
-            label = { Text(stringResource(R.string.language_ru)) },
-        )
-        FilterChip(
-            selected = state.language == "en",
-            onClick = { viewModel.setLanguage("en") },
-            label = { Text(stringResource(R.string.language_en)) },
-        )
+        ThemeChip(stringResource(R.string.language_ru), state.language == "ru") {
+            viewModel.setLanguage("ru")
+        }
+        ThemeChip(stringResource(R.string.language_en), state.language == "en") {
+            viewModel.setLanguage("en")
+        }
     }
 }

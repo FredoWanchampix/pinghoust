@@ -67,11 +67,14 @@ fun AppPickerDialog(
                     Text(stringResource(R.string.system_apps), Modifier.weight(1f))
                     Switch(checked = includeSystem, onCheckedChange = { onToggleSystem() })
                 }
+                HorizontalDivider()
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(filtered, key = { it.uid }) { app ->
                         ListItem(
                             headlineContent = { Text(app.label) },
-                            supportingContent = { Text(app.packageName) },
+                            supportingContent = {
+                                Text(app.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            },
                             leadingContent = app.icon?.let { drawable ->
                                 {
                                     Image(
@@ -84,11 +87,11 @@ fun AppPickerDialog(
                                 }
                             },
                             colors = ListItemDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             ),
                             modifier = Modifier.clickable { onPick(app) },
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
