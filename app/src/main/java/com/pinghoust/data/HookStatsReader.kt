@@ -48,7 +48,7 @@ object HookStatsReader {
      * выбранному приложению и каждому его хуку даётся запись «не срабатывал».
      * Так в экране видно и то, что ни разу не вызывалось.
      */
-    fun withTargets(rows: List<Row>, targets: List<TargetState>): List<Row> {
+    fun withTargets(rows: List<Row>, targets: List<com.pinghoust.ui.TargetState>): List<Row> {
         val result = ArrayList(rows)
         for (target in targets) {
             for (hookId in target.enabledHooks) {
