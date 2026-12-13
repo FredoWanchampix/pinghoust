@@ -70,8 +70,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openPicker() {
-        loadApps(transient.value.includeSystem)
         transient.value = transient.value.copy(showPicker = true)
+        loadApps(transient.value.includeSystem)
     }
 
     fun closePicker() {
@@ -79,6 +79,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleSystemApps() {
+        // Переключатель: включён -> только системные, выключен -> все приложения.
         loadApps(!transient.value.includeSystem)
     }
 

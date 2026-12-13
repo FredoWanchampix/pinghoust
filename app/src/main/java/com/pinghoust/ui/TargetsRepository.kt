@@ -27,13 +27,23 @@ data class TargetState(
 /** Доступ к системе: список установленных приложений и перезапуск цели. */
 object TargetsRepository {
 
+    /**
+     * Список установленных приложений.
+     *
+     * includeSystem = false -> все приложения;
+     * includeSystem = true  -> только системные.
+     *
+     * Системным считается приложение с FLAG_SYSTEM ИЛИ FLAG_UPDATED_SYSTEM_APP
+     * (обновлённые системные приложения, типичные на MIUI/One UI).
+     */
     suspend fun listInstalledApps(context: Context, includeSystem: Boolean): List<AppEntry> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val result = ArrayList<AppEntry>()
             for (info in pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
-                val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                if (system && !includeSystem) continue
+                val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                    (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                if (includeSystem && !system) continue
                 result.add(
                     AppEntry(
                         label = pm.getApplicationLabel(info).toString(),
