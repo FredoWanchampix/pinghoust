@@ -24,8 +24,46 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Detect signing material
+        id: signing
+        env:
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          APP_KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${APP_KEYSTORE_BASE64:-}" ] && [ -n "${APP_KEYSTORE_PASSWORD:-}" ] \
+             && [ -n "${APP_KEYSTORE_ALIAS:-}" ] && [ -n "${APP_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$APP_KEYSTORE_BASE64" | base64 -d > android_keystore.jks
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "keystore=$PWD/android_keystore.jks" >> "$GITHUB_OUTPUT"
+            echo "Signing: release build with the repository keystore."
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::APP_KEYSTORE_* secrets are not set - building with the CI keystore."
+          fi
+
       - name: Assemble release APK
-        run: ./gradlew :app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease --no-daemon --stacktrace
+        shell: bash
+        env:
+          IS_RELEASE: ${{ steps.signing.outputs.release }}
+          KEYSTORE_FILE: ${{ steps.signing.outputs.keystore }}
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          APP_KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          if [ "$IS_RELEASE" = "true" ]; then
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+              "-Pandroid.injected.signing.store.file=$KEYSTORE_FILE" \
+              "-Pandroid.injected.signing.store.password=$APP_KEYSTORE_PASSWORD" \
+              "-Pandroid.injected.signing.key.alias=$APP_KEYSTORE_ALIAS" \
+              "-Pandroid.injected.signing.key.password=$APP_KEY_PASSWORD"
+          else
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
