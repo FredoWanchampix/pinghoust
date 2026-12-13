@@ -150,17 +150,23 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 
     if (state.showStats) {
-        HookStatsDialog(
-            rows = state.stats,
-            labels = appLabels(state.targets),
-            onRefresh = viewModel::loadStats,
-            onDismiss = viewModel::closeStats,
-        )
+            val labels = appLabels(state.targets)
+            HookStatsDialog(
+                rows = state.stats,
+                labels = labels,
+                onRefresh = viewModel::loadStats,
+                onDismiss = viewModel::closeStats,
+            )
     }
 }
 
 @Composable
 private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
+    // Список установленных приложений нужен для имён и иконок целей:
+    // при первом показе вкладки загружаем его.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.loadApps(state.includeSystem)
+    }
     if (state.targets.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(

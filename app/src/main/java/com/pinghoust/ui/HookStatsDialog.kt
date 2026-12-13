@@ -130,7 +130,7 @@ fun statusColor(status: HookStats.Status): androidx.compose.ui.graphics.Color = 
     HookStats.Severity.ERROR -> MaterialTheme.colorScheme.error
 }
 
-/** Подписи приложений-целей для строк статистики. */
+/** Подписи для строк статистики: "Приложение (пакет)" или "uid N". */
 fun appLabels(targets: List<TargetState>): Map<Int, String> =
     targets.associate { it.uid to (it.label + " (" + it.packageName + ")") }
 
