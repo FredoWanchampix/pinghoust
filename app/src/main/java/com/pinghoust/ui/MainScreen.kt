@@ -1,0 +1,302 @@
+package com.pinghoust.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.pinghoust.HookCatalog
+import com.pinghoust.R
+import com.pinghoust.ui.theme.ThemeMode
+import com.pinghoust.ui.theme.ThemeVariant
+
+/**
+ * Главный экран: вкладки «Цели» и «Настройки».
+ *
+ * Выбранная вкладка хранится в rememberSaveable, поэтому смена темы или языка
+ * не возвращает пользователя на «Цели».
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(viewModel: MainViewModel) {
+    val state by viewModel.state.collectAsState()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    Scaffold(
+        topBar = { CenterAlignedTopAppBar(title = { Text("PinGhost") }) },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == 0,
+                    onClick = { tab = 0 },
+                    icon = { Icon(Icons.Default.Shield, contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_targets)) },
+                )
+                NavigationBarItem(
+                    selected = tab == 1,
+                    onClick = { tab = 1 },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_settings)) },
+                )
+            }
+        },
+        floatingActionButton = {
+            if (tab == 0) {
+                ExtendedFloatingActionButton(
+                    onClick = viewModel::openPicker,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.add_app)) },
+                )
+            }
+        },
+    ) { padding ->
+        androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
+            when (tab) {
+                0 -> TargetsScreen(viewModel, state)
+                else -> SettingsScreen(viewModel, state)
+            }
+        }
+    }
+
+    val editing = state.editing
+    if (editing != null) {
+        HookEditorDialog(
+            target = editing,
+            onInfo = viewModel::showHookInfo,
+            onDismiss = viewModel::closeEditor,
+            onSave = { hooks -> viewModel.saveHooks(editing.uid, hooks) },
+        )
+    }
+
+    if (state.showPicker) {
+        AppPickerDialog(
+            apps = state.apps,
+            query = state.query,
+            includeSystem = state.includeSystem,
+            onQueryChange = viewModel::setQuery,
+            onToggleSystem = viewModel::toggleSystemApps,
+            onPick = { app ->
+                val existing = state.targets.firstOrNull { it.uid == app.uid }
+                if (existing != null) viewModel.editTarget(existing) else viewModel.editApp(app)
+            },
+            onDismiss = viewModel::closePicker,
+        )
+    }
+
+    val hookId = state.hookDialog
+    if (hookId != null) {
+        HookInfoDialog(hook = HookCatalog.get(hookId), onDismiss = viewModel::hideHookInfo)
+    }
+}
+
+@Composable
+private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
+    if (state.targets.isEmpty()) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+                Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.height(72.dp))
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.no_targets_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.no_targets), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(state.targets, key = { it.uid }) { target ->
+            Card(onClick = { viewModel.editTarget(target) }) {
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(target.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(target.packageName, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            stringResource(R.string.hooks_count, target.enabledHooks.size, HookCatalog.all().size),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    IconButton(onClick = { viewModel.restartApp(target.packageName) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.restart_app))
+                    }
+                    IconButton(onClick = { viewModel.removeTarget(target.uid) }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove_app))
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(72.dp)) }
+    }
+}
+
+@Composable
+private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Text(stringResource(R.string.status_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusRow(stringResource(R.string.status_module), stringResource(R.string.module_inactive))
+                    StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
+                    StatusRow(stringResource(R.string.status_targets), state.targets.size.toString())
+                    StatusRow(stringResource(R.string.status_hooks), HookCatalog.all().size.toString())
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ThemePicker(state, viewModel)
+                    LanguagePicker(state, viewModel)
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.actions_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = { viewModel.clearTargets() }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                Text(stringResource(R.string.clear_targets), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.about_text), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.how_to_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.how_to_text), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(value, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
+    Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.bodyLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        FilterChip(
+            selected = state.themeVariant == ThemeVariant.DYNAMIC,
+            onClick = { viewModel.setThemeVariant(ThemeVariant.DYNAMIC) },
+            label = { Text(stringResource(R.string.theme_dynamic)) },
+        )
+        FilterChip(
+            selected = state.themeVariant == ThemeVariant.BLUE,
+            onClick = { viewModel.setThemeVariant(ThemeVariant.BLUE) },
+            label = { Text(stringResource(R.string.theme_blue)) },
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        FilterChip(
+            selected = state.themeVariant == ThemeVariant.GREEN,
+            onClick = { viewModel.setThemeVariant(ThemeVariant.GREEN) },
+            label = { Text(stringResource(R.string.theme_green)) },
+        )
+        FilterChip(
+            selected = state.themeVariant == ThemeVariant.PURPLE,
+            onClick = { viewModel.setThemeVariant(ThemeVariant.PURPLE) },
+            label = { Text(stringResource(R.string.theme_purple)) },
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        SegmentedButton(
+            selected = state.themeMode == ThemeMode.LIGHT,
+            onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+            label = { Text(stringResource(R.string.theme_light)) },
+        )
+        SegmentedButton(
+            selected = state.themeMode == ThemeMode.SYSTEM,
+            onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+            label = { Text(stringResource(R.string.theme_system)) },
+        )
+        SegmentedButton(
+            selected = state.themeMode == ThemeMode.DARK,
+            onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
+            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            label = { Text(stringResource(R.string.theme_dark)) },
+        )
+    }
+}
+
+@Composable
+private fun LanguagePicker(state: MainUiState, viewModel: MainViewModel) {
+    Text(stringResource(R.string.language_title), style = MaterialTheme.typography.bodyLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = state.language == "ru",
+            onClick = { viewModel.setLanguage("ru") },
+            label = { Text(stringResource(R.string.language_ru)) },
+        )
+        FilterChip(
+            selected = state.language == "en",
+            onClick = { viewModel.setLanguage("en") },
+            label = { Text(stringResource(R.string.language_en)) },
+        )
+    }
+}

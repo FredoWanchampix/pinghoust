@@ -12,7 +12,8 @@
 
         <activity
             android:name=".ui.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.PinGhost">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -28,14 +29,19 @@
             android:authorities="com.pinghoust.config"
             android:exported="true" />
 
+        <!-- LSPosed / Vector metadata -->
         <meta-data
             android:name="xposedmodule"
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="PinGhost" />
+            android:value="@string/module_description" />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />
+        <!-- Suggested scope: System Framework only -->
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposedscope" />
     </application>
 </manifest>

@@ -1,0 +1,58 @@
+package com.pinghoust.ui
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import com.pinghoust.HookCatalog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Приложение, которое можно добавить в цели. */
+data class AppEntry(
+    val label: String,
+    val packageName: String,
+    val uid: Int,
+    val system: Boolean,
+)
+
+/** Состояние цели: какие хуки включены. */
+data class TargetState(
+    val uid: Int,
+    val packageName: String,
+    val label: String,
+    val enabledHooks: Set<String>,
+)
+
+/** Доступ к системе: список установленных приложений и перезапуск цели. */
+object TargetsRepository {
+
+    suspend fun listInstalledApps(context: Context, includeSystem: Boolean): List<AppEntry> =
+        withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val result = ArrayList<AppEntry>()
+            for (info in pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+                val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                if (system && !includeSystem) continue
+                result.add(
+                    AppEntry(
+                        label = pm.getApplicationLabel(info).toString(),
+                        packageName = info.packageName,
+                        uid = info.uid,
+                        system = system,
+                    )
+                )
+            }
+            result.sortedWith(compareBy({ it.system }, { it.label.lowercase() }))
+        }
+
+    suspend fun restartApp(packageName: String) = withContext(Dispatchers.IO) {
+        try {
+            Runtime.getRuntime().exec(arrayOf("su", "-c", "am force-stop $packageName")).waitFor()
+            Runtime.getRuntime().exec(arrayOf("su", "-c", "monkey -p $packageName 1")).waitFor()
+        } catch (_: Throwable) {
+            // нет root или приложение не запускается
+        }
+    }
+
+    fun allHookIds(): List<String> = HookCatalog.allIds().toList()
+}

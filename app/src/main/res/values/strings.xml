@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PinGhost</string>
+    <string name="module_description">PinGhost - disables SSL certificate verification for selected apps via system_server hooks</string>
+
     <string name="tab_targets">Targets</string>
     <string name="tab_settings">Settings</string>
-    <string name="add_app">Add</string>
+    <string name="add_app">Add app</string>
     <string name="search_hint">Search apps</string>
     <string name="no_targets_title">No apps yet</string>
-    <string name="no_targets">Tap "Add" and pick an app to disable certificate verification for.</string>
+    <string name="no_targets">Tap \"Add app\" and pick an app to disable certificate verification for.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
@@ -38,14 +40,19 @@
     <string name="theme_blue">Blue</string>
     <string name="theme_green">Green</string>
     <string name="theme_purple">Purple</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="language_ru">Русский</string>
     <string name="language_en">English</string>
+    <string name="language_system">System language</string>
 
     <string name="about_title">About</string>
     <string name="about_text">PinGhost disables SSL certificate verification for selected apps via hooks in system_server. The certificate is not forged or added to the system store: verification simply does not run.</string>
     <string name="how_to_title">How to enable</string>
-    <string name="how_to_text">1. Enable PinGhost in LSPosed.\n2. Check only "System Framework" in its scope.\n3. Reboot the device.\n4. Add apps in this UI and pick hooks for them.</string>
+    <string name="how_to_text">1. Enable PinGhost in LSPosed.\n2. Check only \"System Framework\" in its scope.\n3. Reboot the device.\n4. Add apps in this UI and pick hooks for them.</string>
     <string name="targets_count">Target apps: %1$d</string>
     <string name="hooks_count">Hooks enabled: %1$d of %2$d</string>
     <string name="editor_subtitle">Pick hooks for %1$s</string>
+    <string name="hook_info">What it does</string>
 </resources>
