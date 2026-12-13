@@ -6,7 +6,6 @@ import io.github.libxposed.api.XposedInterface
 object HostnameVerifierHooks {
 
     private val CLASSES = arrayOf(
-        "javax.net.ssl.HostnameVerifier",
         "com.android.org.conscrypt.ConscryptHostnameVerifier",
         "okhttp3.internal.tls.OkHostnameVerifier",
         "okhttp3.internal.tls.DefaultHostnameVerifier",
@@ -18,6 +17,7 @@ object HostnameVerifierHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
+        // Не javax.net.ssl.HostnameVerifier: это интерфейс, его verify() абстрактный.
         for (className in CLASSES) {
             try {
                 val clazz = Class.forName(className, false, cl)

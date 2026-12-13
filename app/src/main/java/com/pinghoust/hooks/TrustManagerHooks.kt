@@ -11,11 +11,7 @@ import io.github.libxposed.api.XposedInterface
  */
 object TrustManagerHooks {
 
-    private const val HOOK_ID = "trust_manager"
-
     private val CLASSES = arrayOf(
-        "javax.net.ssl.X509TrustManager",
-        "javax.net.ssl.X509ExtendedTrustManager",
         "com.android.org.conscrypt.TrustManagerImpl",
         "com.android.org.conscrypt.RootTrustManager",
         "com.android.org.conscrypt.Platform\$TrustManagerImpl",
@@ -27,10 +23,13 @@ object TrustManagerHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
+        // Хуки ставятся на конкретные реализации, а не на абстрактные методы
+        // интерфейсов X509TrustManager/X509ExtendedTrustManager: libxposed
+        // не может хукать abstract-методы.
         for (className in CLASSES) {
-            val clazz = HookHelpers.loadClass(cl, className, HOOK_ID) ?: continue
-            HookHelpers.hookAll(xposed, clazz, "checkServerTrusted", HookHelpers.Mode.RETURN_NULL, HOOK_ID)
-            HookHelpers.hookAll(xposed, clazz, "checkClientTrusted", HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            val clazz = HookHelpers.loadClass(cl, className, "trust_manager") ?: continue
+            HookHelpers.hookAll(xposed, clazz, "checkServerTrusted", HookHelpers.Mode.RETURN_NULL, "trust_manager")
+            HookHelpers.hookAll(xposed, clazz, "checkClientTrusted", HookHelpers.Mode.RETURN_NULL, "trust_manager")
         }
     }
 }

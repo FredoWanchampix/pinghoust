@@ -25,13 +25,20 @@ object HookHelpers {
         RETURN_THIS,
     }
 
-    /** Ставит хук на все перегрузки метода с указанным именем. */
+    /** Ставит хук на все конкретные (не abstract) перегрузки метода. */
     @JvmStatic
     fun hookAll(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String) {
         var hooked = 0
+        var skippedAbstract = 0
         try {
             for (target in clazz.declaredMethods) {
-                if (target.name == method && hookOne(xposed, clazz, target, mode, hookId)) {
+                if (target.name != method) continue
+                if (java.lang.reflect.Modifier.isAbstract(target.modifiers)) {
+                    // libxposed не может хукать abstract-методы: пропускаем без ошибки.
+                    skippedAbstract++
+                    continue
+                }
+                if (hookOne(xposed, clazz, target, mode, hookId)) {
                     hooked++
                 }
             }
@@ -40,7 +47,7 @@ object HookHelpers {
                     HookStats.GLOBAL_UID, hookId, HookStats.Status.APPLIED,
                     clazz.name + "#" + method + " x" + hooked,
                 )
-            } else {
+            } else if (skippedAbstract == 0) {
                 HookStats.record(
                     HookStats.GLOBAL_UID, hookId, HookStats.Status.METHOD_NOT_FOUND,
                     clazz.name + "#" + method,

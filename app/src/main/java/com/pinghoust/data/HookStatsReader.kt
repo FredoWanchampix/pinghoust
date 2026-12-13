@@ -40,7 +40,7 @@ object HookStatsReader {
         errors = rows.count { it.status.severity == HookStats.Severity.ERROR },
     )
 
-    /** Состояние модуля: активен, если system_server сообщил о загрузке свежее 60 секунд. */
+    /** Состояние модуля: активен, пока жив system_server с отчитавшимся pid. */
     suspend fun moduleState(context: Context): ModuleState = withContext(Dispatchers.IO) {
         try {
             val bundle = context.contentResolver.call(
@@ -52,8 +52,9 @@ object HookStatsReader {
             val version = parts.getOrNull(0).orEmpty()
             val pid = parts.getOrNull(1)?.toIntOrNull() ?: 0
             val updatedAt = parts.getOrNull(2)?.toLongOrNull() ?: 0L
-            val fresh = System.currentTimeMillis() - updatedAt < 60_000
-            ModuleState(fresh, version, pid, updatedAt)
+            // Модуль живёт в system_server: пока этот процесс существует, состояние актуально.
+            val alive = pid > 0 && java.io.File("/proc/$pid").exists()
+            ModuleState(alive, version, pid, updatedAt)
         } catch (_: Throwable) {
             ModuleState(false)
         }
