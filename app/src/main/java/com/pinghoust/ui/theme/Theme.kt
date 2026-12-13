@@ -165,13 +165,15 @@ fun PinGhostTheme(
         ThemeMode.LIGHT -> false
     }
     val context = LocalContext.current
+    // Для каждой темы своя светлая и тёмная палитра: раньше в тёмном режиме
+    // бралась светлая палитра, поэтому тёмная тема «ломалась».
     val scheme: ColorScheme = when {
         variant == ThemeVariant.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        variant == ThemeVariant.BLUE -> BlueLight.toScheme(dark)
-        variant == ThemeVariant.GREEN -> GreenLight.toScheme(dark)
-        variant == ThemeVariant.PURPLE -> PurpleLight.toScheme(dark)
-        else -> BlueLight.toScheme(dark)
+        variant == ThemeVariant.BLUE -> if (dark) BlueDark.toScheme(true) else BlueLight.toScheme(false)
+        variant == ThemeVariant.GREEN -> if (dark) GreenDark.toScheme(true) else GreenLight.toScheme(false)
+        variant == ThemeVariant.PURPLE -> if (dark) PurpleDark.toScheme(true) else PurpleLight.toScheme(false)
+        else -> if (dark) BlueDark.toScheme(true) else BlueLight.toScheme(false)
     }
     MaterialExpressiveTheme(
         colorScheme = scheme,

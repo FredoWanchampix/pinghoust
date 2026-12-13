@@ -241,6 +241,10 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
             Button(
                 onClick = { viewModel.clearTargets() },
                 modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = null)
                 Text(stringResource(R.string.clear_targets), modifier = Modifier.padding(start = 8.dp))
@@ -322,7 +326,7 @@ private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
                 activeContainerColor = MaterialTheme.colorScheme.primary,
                 activeContentColor = MaterialTheme.colorScheme.onPrimary,
                 inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+                inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             label = { Text(stringResource(R.string.theme_light)) },
         )
@@ -334,7 +338,7 @@ private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
                 activeContainerColor = MaterialTheme.colorScheme.primary,
                 activeContentColor = MaterialTheme.colorScheme.onPrimary,
                 inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+                inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             label = { Text(stringResource(R.string.theme_system)) },
         )
@@ -346,14 +350,14 @@ private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
                 activeContainerColor = MaterialTheme.colorScheme.primary,
                 activeContentColor = MaterialTheme.colorScheme.onPrimary,
                 inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+                inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             label = { Text(stringResource(R.string.theme_dark)) },
         )
     }
 }
 
-/** Чип темы: выбранный - заливка primary, остальные - заметный контур на поверхности. */
+/** Чип темы: выбранный - заливка primary, остальные - тональная подложка. */
 @Composable
 private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
@@ -363,8 +367,8 @@ private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            labelColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
