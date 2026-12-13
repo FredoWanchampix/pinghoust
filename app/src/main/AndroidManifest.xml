@@ -39,9 +39,5 @@
         <meta-data
             android:name="xposedminversion"
             android:value="93" />
-        <!-- Suggested scope: System Framework only -->
-        <meta-data
-            android:name="xposedscope"
-            android:resource="@array/xposedscope" />
     </application>
 </manifest>
