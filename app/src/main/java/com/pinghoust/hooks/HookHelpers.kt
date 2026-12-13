@@ -6,9 +6,10 @@ import java.lang.reflect.Method
 /**
  * Установка хуков через libxposed API 102.
  *
- * Одна hooker-реализация: если хук для текущего uid включён, подменяем
- * результат метода, иначе вызываем оригинал (chain.proceed()).
- * Каждая установка записывает результат в HookStats.
+ * Хук ставится безусловно, решение «вмешиваться или нет» принимается при каждом
+ * вызове по Binder.getCallingUid() (см. HookUtil.shouldBypass). При срабатывании
+ * записывается статистика для uid приложения (HookStats.markApplied), при
+ * установке - глобальная запись о найденном/ненайденном классе и методе.
  */
 object HookHelpers {
 
@@ -36,18 +37,18 @@ object HookHelpers {
             }
             if (hooked > 0) {
                 HookStats.record(
-                    HookUtil.callerUid(), hookId, HookStats.Status.APPLIED,
+                    HookStats.GLOBAL_UID, hookId, HookStats.Status.APPLIED,
                     clazz.name + "#" + method + " x" + hooked,
                 )
             } else {
                 HookStats.record(
-                    HookUtil.callerUid(), hookId, HookStats.Status.METHOD_NOT_FOUND,
+                    HookStats.GLOBAL_UID, hookId, HookStats.Status.METHOD_NOT_FOUND,
                     clazz.name + "#" + method,
                 )
             }
         } catch (t: Throwable) {
             HookStats.record(
-                HookUtil.callerUid(), hookId, HookStats.Status.HOOK_ERROR,
+                HookStats.GLOBAL_UID, hookId, HookStats.Status.HOOK_ERROR,
                 clazz.name + "#" + method + ": " + (t.message ?: t.javaClass.simpleName),
             )
         }
@@ -59,27 +60,25 @@ object HookHelpers {
         try {
             val target = clazz.getDeclaredMethod(method, *params)
             if (hookOne(xposed, clazz, target, mode, hookId)) {
-                HookStats.record(HookUtil.callerUid(), hookId, HookStats.Status.APPLIED, clazz.name + "#" + method)
+                HookStats.record(HookStats.GLOBAL_UID, hookId, HookStats.Status.APPLIED, clazz.name + "#" + method)
             } else {
-                HookStats.record(HookUtil.callerUid(), hookId, HookStats.Status.HOOK_ERROR, clazz.name + "#" + method)
+                HookStats.record(HookStats.GLOBAL_UID, hookId, HookStats.Status.HOOK_ERROR, clazz.name + "#" + method)
             }
         } catch (t: Throwable) {
             HookStats.record(
-                HookUtil.callerUid(), hookId, HookStats.Status.METHOD_NOT_FOUND,
+                HookStats.GLOBAL_UID, hookId, HookStats.Status.METHOD_NOT_FOUND,
                 clazz.name + "#" + method + ": " + (t.message ?: t.javaClass.simpleName),
             )
         }
     }
 
-    /** Проверяет наличие класса, записывая результат, если его нет. */
+    /** Загружает класс или пишет, что его нет (глобальная запись). */
     @JvmStatic
     fun loadClass(classLoader: ClassLoader, className: String, hookId: String): Class<*>? {
         return try {
             Class.forName(className, false, classLoader)
         } catch (t: Throwable) {
-            HookStats.record(
-                HookUtil.callerUid(), hookId, HookStats.Status.CLASS_NOT_FOUND, className,
-            )
+            HookStats.record(HookStats.GLOBAL_UID, hookId, HookStats.Status.CLASS_NOT_FOUND, className)
             null
         }
     }
@@ -89,7 +88,9 @@ object HookHelpers {
             target.isAccessible = true
             xposed.hook(target).intercept { chain ->
                 if (HookUtil.shouldBypass(hookId)) {
+                    val uid = HookUtil.callerUid()
                     HookUtil.log(hookId, clazz.name + "#" + target.name)
+                    HookStats.markApplied(uid, hookId, clazz.name + "#" + target.name)
                     replace(mode, chain.thisObject, target.returnType)
                 } else {
                     chain.proceed()
@@ -98,7 +99,7 @@ object HookHelpers {
             true
         } catch (t: Throwable) {
             HookStats.record(
-                HookUtil.callerUid(), hookId, HookStats.Status.HOOK_ERROR,
+                HookStats.GLOBAL_UID, hookId, HookStats.Status.HOOK_ERROR,
                 clazz.name + "#" + target.name + ": " + (t.message ?: t.javaClass.simpleName),
             )
             false

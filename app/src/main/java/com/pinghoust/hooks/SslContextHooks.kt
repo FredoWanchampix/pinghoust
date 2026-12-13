@@ -40,6 +40,7 @@ object SslContextHooks {
             xposed.hook(getDefault).intercept { chain ->
                 if (HookUtil.shouldBypass(HOOK_ID)) {
                     HookUtil.log(HOOK_ID, "SSLContext#getDefault")
+                    HookStats.markApplied(HookUtil.callerUid(), HOOK_ID, "SSLContext#getDefault")
                     val context = SSLContext.getInstance("TLS")
                     context.init(null, TRUST_ALL_ARRAY, null as SecureRandom?)
                     context
@@ -47,10 +48,10 @@ object SslContextHooks {
                     chain.proceed()
                 }
             }
-            HookStats.record(HookUtil.callerUid(), HOOK_ID, HookStats.Status.APPLIED, "SSLContext#getDefault")
+            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, HookStats.Status.APPLIED, "SSLContext#getDefault")
         } catch (t: Throwable) {
             HookStats.record(
-                HookUtil.callerUid(), HOOK_ID, HookStats.Status.HOOK_ERROR,
+                HookStats.GLOBAL_UID, HOOK_ID, HookStats.Status.HOOK_ERROR,
                 "SSLContext#getDefault: " + (t.message ?: t.javaClass.simpleName),
             )
         }

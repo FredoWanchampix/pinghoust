@@ -5,16 +5,19 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Статистика применения хуков в system_server.
  *
- * Каждый хук регистрирует запись: для какого uid он сработал (APPLIED)
- * или не смог примениться: класс не найден (CLASS_NOT_FOUND),
- * метод не найден (METHOD_NOT_FOUND), ошибка установки (HOOK_ERROR).
+ * Записи двух видов:
+ *  - GLOBAL (uid = -1): результат установки хука в системе (класс/метод найден
+ *    или нет). Это одинаково для всех приложений;
+ *  - PER-UID (uid приложения): хук реально сработал на вызове этого приложения.
  *
- * Данные отдаются в интерфейс через ContentProvider модуля
- * (метод GET_HOOK_STATS).
+ * Данные отдаются в интерфейс через ContentProvider модуля (GET_HOOK_STATS).
  */
 object HookStats {
 
-    /** Статус одного хука для одного uid. */
+    /** Глобальный uid для записей об установке хука. */
+    const val GLOBAL_UID = -1
+
+    /** Статус одного хука. */
     enum class Status(val label: String) {
         APPLIED("применён"),
         CLASS_NOT_FOUND("класс не найден"),
@@ -29,7 +32,10 @@ object HookStats {
 
     private const val MAX_DETAIL = 120
 
-    /** Записывает результат установки хука. Приоритет у APPLIED. */
+    /**
+     * Записывает результат. Для установки (GLOBAL_UID) приоритет у APPLIED,
+     * для срабатывания на uid фиксируется APPLIED один раз.
+     */
     @JvmStatic
     fun record(uid: Int, hookId: String, status: Status, detail: String) {
         val map = STATS.getOrPut(uid) { ConcurrentHashMap() }
@@ -39,6 +45,12 @@ object HookStats {
             return
         }
         map[hookId] = Entry(hookId, status, short)
+    }
+
+    /** Отмечает, что хук сработал для конкретного приложения. */
+    @JvmStatic
+    fun markApplied(uid: Int, hookId: String, detail: String) {
+        record(uid, hookId, Status.APPLIED, detail)
     }
 
     /** Сериализация для ContentProvider: строки "uid|hookId|status|detail". */
