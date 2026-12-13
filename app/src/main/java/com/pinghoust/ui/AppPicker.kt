@@ -87,7 +87,7 @@ fun AppPickerDialog(
                                 }
                             },
                             colors = ListItemDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                             ),
                             modifier = Modifier.clickable { onPick(app) },
                         )
