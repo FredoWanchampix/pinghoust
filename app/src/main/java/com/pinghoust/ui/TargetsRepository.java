@@ -121,6 +121,15 @@ public final class TargetsRepository {
         ConfigStore.writeEntries(context, entries);
     }
 
+    /** Иконка приложения или null, если пакет не найден. */
+    public static android.graphics.drawable.Drawable loadIcon(Context context, String packageName) {
+        try {
+            return context.getPackageManager().getApplicationIcon(packageName);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
     /** Останавливает приложение и запускает заново через root. */
     public static void restartApp(String packageName) {
         try {

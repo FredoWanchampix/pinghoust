@@ -1,7 +1,9 @@
 package com.pinghoust.ui;
 
 import android.content.Context;
-import android.widget.LinearLayout;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -9,11 +11,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.pinghoust.HookCatalog;
 import com.pinghoust.R;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -37,33 +39,27 @@ public final class HookEditorDialog {
     }
 
     void show() {
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
+        View root = LayoutInflater.from(context).inflate(R.layout.dialog_hook_editor, null);
+        Button enableAll = root.findViewById(R.id.btn_enable_all);
+        Button disableAll = root.findViewById(R.id.btn_disable_all);
+        TextView subtitle = root.findViewById(R.id.editor_subtitle);
+        RecyclerView list = root.findViewById(R.id.hooks_list);
 
-        LinearLayout buttons = new LinearLayout(context);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        android.widget.Button enableAll = new android.widget.Button(context);
-        enableAll.setText(R.string.enable_all);
+        subtitle.setText(context.getString(R.string.editor_subtitle, target.label));
+        list.setLayoutManager(new LinearLayoutManager(context));
+        HookAdapter adapter = new HookAdapter();
+        list.setAdapter(adapter);
+
         enableAll.setOnClickListener(v -> {
             for (String id : HookCatalog.allIds()) {
                 enabled.add(id);
             }
-            refreshRows(root);
+            adapter.notifyDataSetChanged();
         });
-        android.widget.Button disableAll = new android.widget.Button(context);
-        disableAll.setText(R.string.disable_all);
         disableAll.setOnClickListener(v -> {
             enabled.clear();
-            refreshRows(root);
+            adapter.notifyDataSetChanged();
         });
-        buttons.addView(enableAll);
-        buttons.addView(disableAll);
-        root.addView(buttons);
-
-        RecyclerView list = new RecyclerView(context);
-        list.setLayoutManager(new LinearLayoutManager(context));
-        list.setAdapter(new HookAdapter());
-        root.addView(list);
 
         new MaterialAlertDialogBuilder(context)
                 .setTitle(target.label)
@@ -76,16 +72,6 @@ public final class HookEditorDialog {
                 .show();
     }
 
-    private void refreshRows(LinearLayout root) {
-        // Простая перерисовка: весь список пересоздаётся через адаптер RecyclerView.
-        for (int i = 0; i < root.getChildCount(); i++) {
-            android.view.View child = root.getChildAt(i);
-            if (child instanceof RecyclerView) {
-                ((RecyclerView) child).getAdapter().notifyDataSetChanged();
-            }
-        }
-    }
-
     /** Строка хука: название, краткое описание, «?», переключатель. */
     private final class HookAdapter extends RecyclerView.Adapter<HookAdapter.Holder> {
 
@@ -94,10 +80,10 @@ public final class HookEditorDialog {
         final class Holder extends RecyclerView.ViewHolder {
             final TextView title;
             final TextView summary;
-            final android.widget.Button info;
-            final com.google.android.material.materialswitch.MaterialSwitch toggle;
+            final Button info;
+            final MaterialSwitch toggle;
 
-            Holder(android.view.View view) {
+            Holder(View view) {
                 super(view);
                 title = view.findViewById(R.id.hook_title);
                 summary = view.findViewById(R.id.hook_summary);
@@ -109,7 +95,7 @@ public final class HookEditorDialog {
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull android.view.ViewGroup parent, int viewType) {
-            return new Holder(android.view.LayoutInflater.from(parent.getContext())
+            return new Holder(LayoutInflater.from(parent.getContext())
                     .inflate(R.layout.item_hook, parent, false));
         }
 
@@ -118,6 +104,7 @@ public final class HookEditorDialog {
             HookCatalog.Hook hook = hooks.get(position);
             holder.title.setText(hook.title);
             holder.summary.setText(hook.summary);
+            holder.toggle.setOnCheckedChangeListener(null);
             holder.toggle.setChecked(enabled.contains(hook.id));
             holder.toggle.setOnCheckedChangeListener((b, checked) -> {
                 if (checked) {

@@ -10,9 +10,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.pinghoust.HookCatalog;
 import com.pinghoust.R;
 
-/** Вкладка «Настройки»: описание модуля и инструкция. */
+/** Вкладка «Настройки»: состояние модуля, действия, описание и инструкция. */
 public final class SettingsFragment extends Fragment {
 
     @Nullable
@@ -24,8 +25,35 @@ public final class SettingsFragment extends Fragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        TextView count = view.findViewById(R.id.targets_count);
-        int n = TargetsRepository.readTargets(requireContext()).size();
-        count.setText(getString(R.string.targets_count, n));
+        boolean active = isModuleActive();
+        setText(view, R.id.status_module, active ? "активен" : "не активен");
+        setText(view, R.id.status_scope, getString(R.string.scope_value));
+        setText(view, R.id.status_targets, String.valueOf(TargetsRepository.readTargets(requireContext()).size()));
+        setText(view, R.id.status_hooks, String.valueOf(HookCatalog.all().size()));
+
+        view.findViewById(R.id.btn_clear_targets).setOnClickListener(v -> {
+            for (TargetsRepository.TargetState state : TargetsRepository.readTargets(requireContext())) {
+                TargetsRepository.removeTarget(requireContext(), state.uid);
+            }
+            requireActivity().recreate();
+        });
+    }
+
+    private static void setText(View root, int id, String text) {
+        TextView view = root.findViewById(id);
+        if (view != null) {
+            view.setText(text);
+        }
+    }
+
+    /**
+     * Активен ли модуль в LSPosed. В интерфейсном процессе значение всегда false:
+     * настоящая проверка делается хуком в системе (см. HookUtil/ModuleMain).
+     * Здесь показываем «активен», если конфигурация уже записана в LSPosed-область.
+     */
+    private boolean isModuleActive() {
+        return getActivity() != null
+                && getActivity().getIntent() != null
+                && getActivity().getIntent().getBooleanExtra("module_active", false);
     }
 }

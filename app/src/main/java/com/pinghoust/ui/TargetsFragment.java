@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -12,6 +13,7 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.pinghoust.HookCatalog;
 import com.pinghoust.R;
 
 import java.util.ArrayList;
@@ -24,7 +26,7 @@ public final class TargetsFragment extends Fragment {
 
     private final List<TargetsRepository.TargetState> targets = new ArrayList<>();
     private TargetAdapter adapter;
-    private TextView empty;
+    private View empty;
     private RecyclerView list;
 
     @Nullable
@@ -39,14 +41,13 @@ public final class TargetsFragment extends Fragment {
         empty = view.findViewById(R.id.empty);
         list = view.findViewById(R.id.targets_list);
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
-        adapter = new TargetAdapter(targets, state -> {
-            new HookEditorDialog(requireContext(), state, () -> reload()).show();
-        }, uid -> {
-            TargetsRepository.removeTarget(requireContext(), uid);
-            reload();
-        }, packageName -> {
-            TargetsRepository.restartApp(packageName);
-        });
+        adapter = new TargetAdapter(targets,
+                state -> new HookEditorDialog(requireContext(), state, this::reload).show(),
+                uid -> {
+                    TargetsRepository.removeTarget(requireContext(), uid);
+                    reload();
+                },
+                packageName -> TargetsRepository.restartApp(packageName));
         list.setAdapter(adapter);
         reload();
 
@@ -72,7 +73,7 @@ public final class TargetsFragment extends Fragment {
     }
 
     private void openPicker() {
-        AppPickerDialog dialog = new AppPickerDialog(requireContext(), app -> {
+        new AppPickerDialog(requireContext(), app -> {
             TargetsRepository.TargetState existing = null;
             for (TargetsRepository.TargetState state : targets) {
                 if (state.uid == app.uid) {
@@ -82,9 +83,8 @@ public final class TargetsFragment extends Fragment {
             TargetsRepository.TargetState state = existing != null
                     ? existing
                     : new TargetsRepository.TargetState(app.uid, app.packageName, app.label, new java.util.LinkedHashSet<>());
-            new HookEditorDialog(requireContext(), state, () -> reload()).show();
-        });
-        dialog.show();
+            new HookEditorDialog(requireContext(), state, this::reload).show();
+        }).show();
     }
 
     /** Адаптер списка целей. */
@@ -115,11 +115,21 @@ public final class TargetsFragment extends Fragment {
         }
 
         static final class Holder extends RecyclerView.ViewHolder {
+            final ImageView icon;
             final TextView label;
+            final TextView packageName;
+            final TextView hooks;
+            final View restart;
+            final View removeBtn;
 
             Holder(View view) {
                 super(view);
+                icon = view.findViewById(R.id.app_icon);
                 label = view.findViewById(R.id.app_label);
+                packageName = view.findViewById(R.id.app_package);
+                hooks = view.findViewById(R.id.app_hooks);
+                restart = view.findViewById(R.id.btn_restart);
+                removeBtn = view.findViewById(R.id.btn_remove);
             }
         }
 
@@ -132,11 +142,14 @@ public final class TargetsFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull Holder holder, int position) {
             TargetsRepository.TargetState state = items.get(position);
-            holder.label.setText(state.label + "\n" + state.packageName
-                    + "\nХуков: " + state.enabledHooks.size());
+            holder.label.setText(state.label);
+            holder.packageName.setText(state.packageName);
+            holder.hooks.setText(holder.itemView.getContext().getString(
+                    R.string.hooks_count, state.enabledHooks.size(), HookCatalog.all().size()));
+            holder.icon.setImageDrawable(TargetsRepository.loadIcon(holder.itemView.getContext(), state.packageName));
             holder.itemView.setOnClickListener(v -> open.open(state));
-            holder.itemView.findViewById(R.id.btn_remove).setOnClickListener(v -> remove.remove(state.uid));
-            holder.itemView.findViewById(R.id.btn_restart).setOnClickListener(v -> restart.restart(state.packageName));
+            holder.restart.setOnClickListener(v -> restart.restart(state.packageName));
+            holder.removeBtn.setOnClickListener(v -> remove.remove(state.uid));
         }
 
         @Override

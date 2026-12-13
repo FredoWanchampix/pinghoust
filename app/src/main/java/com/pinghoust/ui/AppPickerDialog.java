@@ -2,9 +2,13 @@ package com.pinghoust.ui;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Switch;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -15,10 +19,8 @@ import com.pinghoust.HookCatalog;
 import com.pinghoust.R;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Диалог выбора приложения из установленных: поиск, системные приложения,
@@ -45,14 +47,13 @@ public final class AppPickerDialog {
     }
 
     void show() {
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (12 * context.getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
+        View root = LayoutInflater.from(context).inflate(R.layout.dialog_app_picker, null);
+        EditText search = root.findViewById(R.id.search);
+        Switch systemSwitch = root.findViewById(R.id.system_switch);
+        RecyclerView list = root.findViewById(R.id.apps_list);
+        list.setLayoutManager(new LinearLayoutManager(context));
+        list.setAdapter(adapter);
 
-        EditText search = new EditText(context);
-        search.setHint(R.string.search_hint);
-        search.setSingleLine(true);
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -68,29 +69,10 @@ public final class AppPickerDialog {
                 filter();
             }
         });
-        root.addView(search);
-
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        android.widget.TextView label = new android.widget.TextView(context);
-        label.setText(R.string.system_apps);
-        label.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Switch systemSwitch = new Switch(context);
         systemSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             includeSystem = isChecked;
             loadApps();
         });
-        row.addView(label);
-        row.addView(systemSwitch);
-        root.addView(row);
-
-        RecyclerView list = new RecyclerView(context);
-        list.setLayoutManager(new LinearLayoutManager(context));
-        list.setAdapter(adapter);
-        root.addView(list, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         Dialog dialog = new MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.choose_app)
@@ -130,30 +112,29 @@ public final class AppPickerDialog {
     private final class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.Holder> {
 
         final class Holder extends RecyclerView.ViewHolder {
-            final android.widget.TextView text;
+            final TextView label;
+            final TextView packageName;
 
-            Holder(android.view.View view) {
+            Holder(View view) {
                 super(view);
-                text = (android.widget.TextView) view;
+                label = view.findViewById(R.id.app_label);
+                packageName = view.findViewById(R.id.app_package);
             }
         }
 
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull android.view.ViewGroup parent, int viewType) {
-            android.widget.TextView tv = new android.widget.TextView(parent.getContext());
-            int pad = (int) (8 * context.getResources().getDisplayMetrics().density);
-            tv.setPadding(pad, pad, pad, pad);
-            tv.setTextAppearance(android.R.style.TextAppearance_Medium);
-            tv.setClickable(true);
-            return new Holder(tv);
+            return new Holder(LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_app, parent, false));
         }
 
         @Override
         public void onBindViewHolder(@NonNull Holder holder, int position) {
             TargetsRepository.AppEntry app = filtered.get(position);
-            holder.text.setText(app.label + "\n" + app.packageName);
-            holder.text.setOnClickListener(v -> onPick.pick(app));
+            holder.label.setText(app.label);
+            holder.packageName.setText(app.packageName);
+            holder.itemView.setOnClickListener(v -> onPick.pick(app));
         }
 
         @Override
