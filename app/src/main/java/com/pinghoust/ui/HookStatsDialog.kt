@@ -1,5 +1,7 @@
 package com.pinghoust.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -20,6 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,13 +36,16 @@ import androidx.compose.ui.unit.dp
 import com.pinghoust.R
 import com.pinghoust.data.HookStatsReader
 import com.pinghoust.hooks.HookStats
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Экран статистики хуков: что применилось к каждому приложению, что нет и почему.
+ * Экран статистики хуков.
  *
- * Показывает все исходы: успешные, нейтральные (класс или метод отсутствует,
- * хук не срабатывал, приложение не цель) и ошибки. Источник - строки "STATS"
- * из logcat system_server плюс ответ провайдера.
+ * Сгруппирован по приложениям: каждое приложение раскрывается и показывает,
+ * какие хуки на нём сработали, какие нет и почему, со временем и числом
+ * срабатываний. Глобальная группа (uid -1) - установка хуков в системе.
  */
 @Composable
 fun HookStatsDialog(
@@ -44,6 +55,10 @@ fun HookStatsDialog(
     onDismiss: () -> Unit,
 ) {
     val summary = HookStatsReader.summarize(rows)
+    // по умолчанию раскрыто первое приложение
+    var expanded by remember(rows) { mutableStateOf(setOf(HookStatsReader.groupByApp(rows).firstOrNull()?.first)) }
+    val groups = HookStatsReader.groupByApp(rows)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -57,55 +72,82 @@ fun HookStatsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryChip(
-                        stringResource(R.string.stats_applied) + ": " + summary.applied,
-                        MaterialTheme.colorScheme.primary,
-                    )
-                    SummaryChip(
-                        stringResource(R.string.stats_neutral) + ": " + summary.neutral,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SummaryChip(
-                        stringResource(R.string.stats_errors) + ": " + summary.errors,
-                        MaterialTheme.colorScheme.error,
-                    )
+                    SummaryText(stringResource(R.string.stats_applied) + ": " + summary.applied,
+                        MaterialTheme.colorScheme.primary)
+                    SummaryText(stringResource(R.string.stats_neutral) + ": " + summary.neutral,
+                        MaterialTheme.colorScheme.onSurfaceVariant)
+                    SummaryText(stringResource(R.string.stats_errors) + ": " + summary.errors,
+                        MaterialTheme.colorScheme.error)
                 }
-                if (rows.isEmpty()) {
+                if (groups.isEmpty()) {
                     Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                        items(rows, key = { it.uid.toString() + ":" + it.hookId }) { row ->
+                    LazyColumn(Modifier.heightIn(max = 470.dp)) {
+                        items(groups, key = { it.first }) { (uid, list) ->
+                            val isOpen = uid in expanded
                             Card(
                                 Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 ),
                             ) {
-                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { expanded = if (isOpen) expanded - uid else expanded + uid }
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         Text(
-                                            labels[row.uid] ?: (stringResource(R.string.stats_app_prefix) + row.uid),
+                                            appTitle(uid, labels),
                                             Modifier.weight(1f),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            row.status.label,
+                                            groupSummary(list),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = statusColor(row.status),
-                                        )
-                                    }
-                                    Text(row.hookId, style = MaterialTheme.typography.bodySmall)
-                                    if (row.detail.isNotBlank()) {
-                                        Text(
-                                            row.detail,
-                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                        Icon(
+                                            if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.padding(start = 8.dp),
+                                        )
+                                    }
+                                    AnimatedVisibility(visible = isOpen) {
+                                        Column {
+                                            for (row in list) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(row.hookId, Modifier.weight(1f),
+                                                            style = MaterialTheme.typography.bodyMedium)
+                                                        Text(
+                                                            row.status.label,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = statusColor(row.status),
+                                                        )
+                                                    }
+                                                    if (row.detail.isNotBlank()) {
+                                                        Text(
+                                                            row.detail,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                    Text(
+                                                        metaLine(row),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -117,8 +159,35 @@ fun HookStatsDialog(
     )
 }
 
+/** Заголовок группы: имя приложения или «Установка хуков в системе». */
 @Composable
-private fun SummaryChip(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun appTitle(uid: Int, labels: Map<Int, String>): String =
+    if (uid == HookStats.GLOBAL_UID) {
+        stringResource(R.string.stats_group_system)
+    } else {
+        labels[uid] ?: (stringResource(R.string.stats_app_prefix) + uid)
+    }
+
+/** «успешно N · нейтрально M · ошибки K» для группы. */
+@Composable
+private fun groupSummary(list: List<HookStatsReader.Row>): String {
+    val s = HookStatsReader.summarize(list)
+    return "${s.applied} / ${s.neutral} / ${s.errors}"
+}
+
+/** Время и число срабатываний. */
+@Composable
+private fun metaLine(row: HookStatsReader.Row): String {
+    val time = if (row.updatedAt > 0) {
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(row.updatedAt))
+    } else {
+        "?"
+    }
+    return stringResource(R.string.stats_meta, time, row.count)
+}
+
+@Composable
+private fun SummaryText(text: String, color: androidx.compose.ui.graphics.Color) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = color)
 }
 
@@ -130,10 +199,6 @@ fun statusColor(status: HookStats.Status): androidx.compose.ui.graphics.Color = 
     HookStats.Severity.ERROR -> MaterialTheme.colorScheme.error
 }
 
-/** Подписи для строк статистики: "Приложение (пакет)" или "uid N". */
+/** Подписи приложений-целей для строк статистики. */
 fun appLabels(targets: List<TargetState>): Map<Int, String> =
     targets.associate { it.uid to (it.label + " (" + it.packageName + ")") }
-
-/** Статус конкретного хука для uid, если есть. */
-fun statusOf(rows: List<HookStatsReader.Row>, uid: Int, hookId: String): HookStats.Status? =
-    rows.firstOrNull { it.uid == uid && it.hookId == hookId }?.status

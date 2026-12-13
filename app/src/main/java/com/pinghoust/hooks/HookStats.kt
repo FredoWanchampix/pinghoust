@@ -9,11 +9,15 @@ import java.util.concurrent.ConcurrentHashMap
  * Записи двух видов:
  *  - GLOBAL (uid = -1): результат установки хука в системе (класс/метод найден
  *    или нет). Одинаково для всех приложений;
- *  - PER-UID (uid приложения): хук сработал на вызове приложения,
- *    либо был перехвачен, но приложение не входит в цели.
+ *  - PER-UID (uid приложения): хук перехватил вызов от имени этого приложения:
+ *    сработал (APPLIED) или был пропущен, потому что приложение не в цели.
  *
- * Каждая запись сразу передаётся через publisher (ContentProvider модуля),
- * поэтому интерфейс читает её без доступа к памяти system_server.
+ * Для каждой записи хранится время последнего события и число срабатываний,
+ * чтобы в интерфейсе было видно не только «какой хук», но и «куда» и «как часто».
+ *
+ * Куда попадают данные:
+ *  - logcat (тег PinGhost) сразу при записи;
+ *  - ContentProvider модуля (метод PUT_HOOK_STATS): интерфейс.
  */
 object HookStats {
 
@@ -22,7 +26,7 @@ object HookStats {
 
     private const val TAG = "PinGhost"
 
-    /** Функция публикации строк "uid|hookId|status|detail" наружу (ставится HookInstaller). */
+    /** Функция публикации строк наружу (ставится HookInstaller). */
     @Volatile
     var publisher: ((Array<String>) -> Unit)? = null
 
@@ -50,24 +54,35 @@ object HookStats {
         HOOK_ERROR("ошибка установки", Severity.ERROR),
     }
 
-    class Entry(val hookId: String, val status: Status, val detail: String)
+    /** Запись по одному хуку для одного uid. */
+    class Entry(
+        @JvmField val hookId: String,
+        @JvmField val status: Status,
+        @JvmField val detail: String,
+        @JvmField val updatedAt: Long,
+        @JvmField val count: Int,
+    )
 
     /** uid -> (hookId -> последняя запись). */
     private val STATS = ConcurrentHashMap<Int, ConcurrentHashMap<String, Entry>>()
 
-    private const val MAX_DETAIL = 160
+    private const val MAX_DETAIL = 200
 
     /** Записывает результат. Приоритет: HOOK_ERROR > APPLIED > нейтральные. */
     @JvmStatic
     fun record(uid: Int, hookId: String, status: Status, detail: String) {
         val map = STATS.getOrPut(uid) { ConcurrentHashMap() }
         val short = detail.take(MAX_DETAIL)
+        val now = System.currentTimeMillis()
         val previous = map[hookId]
         if (previous != null && !overrides(previous.status, status)) {
+            // статус не меняется, но счётчик и время обновляем
+            map[hookId] = Entry(hookId, previous.status, previous.detail, now, previous.count + 1)
             return
         }
-        map[hookId] = Entry(hookId, status, short)
-        Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} $short")
+        val count = if (previous != null && previous.status == status) previous.count + 1 else 1
+        map[hookId] = Entry(hookId, status, short, now, count)
+        Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} count=$count $short")
         publisher?.invoke(serialize())
     }
 
@@ -85,13 +100,15 @@ object HookStats {
         record(uid, hookId, Status.APPLIED, detail)
     }
 
-    /** Сериализация: строки "uid|hookId|status|detail". */
+    /** Сериализация: строки "uid|hookId|status|updatedAt|count|detail". */
     @JvmStatic
     fun serialize(): Array<String> {
         val out = ArrayList<String>()
         for ((uid, map) in STATS) {
             for (entry in map.values) {
-                out.add("$uid|${entry.hookId}|${entry.status.name}|${entry.detail}")
+                out.add(
+                    "$uid|${entry.hookId}|${entry.status.name}|${entry.updatedAt}|${entry.count}|${entry.detail}"
+                )
             }
         }
         return out.toTypedArray()

@@ -41,6 +41,8 @@
     <string name="stats_applied">applied</string>
     <string name="stats_neutral">neutral</string>
     <string name="stats_errors">errors</string>
+    <string name="stats_group_system">Hook installation in the system</string>
+    <string name="stats_meta">%1$s · %2$d call(s)</string>
 
     <string name="appearance_title">Appearance</string>
     <string name="theme_title">Theme</string>

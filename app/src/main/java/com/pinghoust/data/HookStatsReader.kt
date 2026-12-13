@@ -16,11 +16,14 @@ object HookStatsReader {
 
     private const val AUTHORITY = "com.pinghoust.config"
 
+    /** Одна запись статистики: какой хук, для какого uid, как сработал. */
     data class Row(
         val uid: Int,
         val hookId: String,
         val status: HookStats.Status,
         val detail: String,
+        val updatedAt: Long = 0L,
+        val count: Int = 1,
     )
 
     /** Состояние модуля в system_server. */
@@ -28,7 +31,7 @@ object HookStatsReader {
         val active: Boolean,
         val version: String = "",
         val pid: Int = 0,
-        val updatedAt: Long = 0,
+        val updatedAt: Long = 0L,
     )
 
     /** Сводка по исходам. */
@@ -40,13 +43,26 @@ object HookStatsReader {
         errors = rows.count { it.status.severity == HookStats.Severity.ERROR },
     )
 
+    /** Группировка записей по приложению (uid) в порядке серьёзности. */
+    fun groupByApp(rows: List<Row>): List<Pair<Int, List<Row>>> =
+        rows.groupBy { it.uid }
+            .map { (uid, list) ->
+                uid to list.sortedWith(compareBy({ it.status.severity.ordinal }, { it.hookId }))
+            }
+            .sortedWith(
+                compareBy(
+                    { uid -> uid == HookStats.GLOBAL_UID },
+                    { (uid, list) -> list.minOf { it.status.severity.ordinal } },
+                    { (uid, _) -> uid },
+                )
+            )
+
     /**
      * Состояние модуля.
      *
      * Проверять живость pid через /proc нельзя: Android скрывает процессы чужих
-     * uid (hidepid), и /proc/<system_server> приложению не виден. Поэтому активным
-     * считаем модуль, если system_server вообще опубликовал состояние (загрузился
-     * и отработал onSystemServerStarting), а не если ответ свежий.
+     * uid (hidepid). Активным считаем модуль, если system_server вообще
+     * опубликовал состояние (значит, загрузился и отработал onSystemServerStarting).
      */
     suspend fun moduleState(context: Context): ModuleState = withContext(Dispatchers.IO) {
         try {
@@ -56,10 +72,12 @@ object HookStatsReader {
             val raw = bundle.getString("state").orEmpty()
             if (raw.isEmpty()) return@withContext ModuleState(false)
             val parts = raw.split("|")
-            val version = parts.getOrNull(0).orEmpty()
-            val pid = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            val updatedAt = parts.getOrNull(2)?.toLongOrNull() ?: 0L
-            ModuleState(true, version, pid, updatedAt)
+            ModuleState(
+                active = true,
+                version = parts.getOrNull(0).orEmpty(),
+                pid = parts.getOrNull(1)?.toIntOrNull() ?: 0,
+                updatedAt = parts.getOrNull(2)?.toLongOrNull() ?: 0L,
+            )
         } catch (_: Throwable) {
             ModuleState(false)
         }
@@ -72,18 +90,25 @@ object HookStatsReader {
             ) ?: return@withContext emptyList()
             val lines = bundle.getStringArray("stats") ?: return@withContext emptyList()
             lines.mapNotNull(::parseLine)
-                .sortedWith(compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId }))
+                .sortedWith(
+                    compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId })
+                )
         } catch (_: Throwable) {
             emptyList()
         }
     }
 
-    /** "uid|hookId|STATUS|detail" */
+    /** "uid|hookId|STATUS|updatedAt|count|detail" (старый формат без времени тоже принимается). */
     private fun parseLine(line: String): Row? {
-        val parts = line.split("|", limit = 4)
+        val parts = line.split("|", limit = 6)
         if (parts.size < 4) return null
         val uid = parts[0].toIntOrNull() ?: return null
         val status = runCatching { HookStats.Status.valueOf(parts[2]) }.getOrNull() ?: return null
+        if (parts.size >= 6) {
+            val updatedAt = parts[3].toLongOrNull() ?: 0L
+            val count = parts[4].toIntOrNull() ?: 1
+            return Row(uid, parts[1], status, parts[5], updatedAt, count)
+        }
         return Row(uid, parts[1], status, parts[3])
     }
 }
