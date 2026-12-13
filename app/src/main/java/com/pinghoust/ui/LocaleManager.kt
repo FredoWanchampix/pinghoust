@@ -9,10 +9,9 @@ import java.util.Locale
 /**
  * Синхронизация языка между системными настройками приложения и настройками модуля.
  *
- * - На Android 13+ (API 33) используется системный per-app locale
- *   (AppCompatDelegate.setApplicationLocales): выбор в модуле пишется
- *   в системные настройки приложения, а выбор в системных настройках
- *   подхватывается при запуске и изменении конфигурации.
+ * - На Android 13+ (API 33) используется системный per-app locale через
+ *   android.app.LocaleManager: выбор в модуле пишется туда же, куда пишет
+ *   системная страница «Язык приложения», поэтому оба места синхронизированы.
  * - На более старых версиях locale применяется к конфигурации приложения.
  */
 object LocaleManager {
@@ -27,12 +26,12 @@ object LocaleManager {
         return if (tag in SUPPORTED) tag else ""
     }
 
-    /** Применить язык: в системный per-app locale (33+) и в текущий процесс. */
+    /** Применить язык: системный per-app locale (33+) или конфигурация процесса. */
     fun apply(context: Context, language: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                androidx.core.os.LocaleListCompat.forLanguageTags(language)
-            )
+            val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
+            localeManager?.applicationLocales =
+                if (language.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(language)
         } else {
             val locale = if (language.isEmpty()) Locale.getDefault() else Locale(language)
             Locale.setDefault(locale)
@@ -45,4 +44,10 @@ object LocaleManager {
 
     /** Управляется ли язык системными настройками (для подсказки в интерфейсе). */
     fun isSystemManaged(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+    /**
+     * Язык, выбранный в системных настройках приложения.
+     * На старых версиях возвращает текущий язык системы.
+     */
+    fun systemPerAppLanguage(context: Context): String = current(context)
 }

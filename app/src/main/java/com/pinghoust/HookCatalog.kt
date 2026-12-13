@@ -32,7 +32,7 @@ object HookCatalog {
         @JvmField val category: Category,
     )
 
-    private val HOOKS: Map<String, Hook> = LinkedHashMap()
+    private val HOOKS: MutableMap<String, Hook> = LinkedHashMap()
 
     private fun add(hook: Hook) {
         HOOKS[hook.id] = hook
