@@ -7,8 +7,11 @@ plugins {
 
 android {
     namespace = "com.pinghoust"
-    compileSdk = 37
-    compileSdkMinor = 1
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.pinghoust"
