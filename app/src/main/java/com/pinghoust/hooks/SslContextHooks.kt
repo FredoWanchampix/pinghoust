@@ -17,6 +17,8 @@ import javax.net.ssl.X509TrustManager
 object SslContextHooks {
 
     private const val HOOK_ID = "ssl_context"
+    private const val MEMBER_GET_DEFAULT = "javax.net.ssl.SSLContext#getDefault"
+    private const val MEMBER_SET_DEFAULT = "javax.net.ssl.SSLContext#setDefault"
 
     /** TrustManager, принимающий любой сертификат. */
     val TRUST_ALL: X509TrustManager = object : X509TrustManager {
@@ -31,16 +33,13 @@ object SslContextHooks {
     fun install(xposed: XposedInterface, cl: ClassLoader) {
         val clazz = HookHelpers.loadClass(cl, "javax.net.ssl.SSLContext", HOOK_ID) ?: return
 
-        HookHelpers.hook(xposed, clazz, "getDefault", HookHelpers.Mode.RETURN_NULL, HOOK_ID)
-        HookHelpers.hook(xposed, clazz, "setDefault", HookHelpers.Mode.RETURN_NULL, HOOK_ID, SSLContext::class.java)
-
         try {
             val getDefault = clazz.getDeclaredMethod("getDefault")
             getDefault.isAccessible = true
             xposed.hook(getDefault).intercept { chain ->
                 if (HookUtil.shouldBypass(HOOK_ID)) {
-                    HookUtil.log(HOOK_ID, "SSLContext#getDefault")
-                    HookStats.markApplied(HookUtil.callerUid(), HOOK_ID, "SSLContext#getDefault")
+                    HookUtil.log(HOOK_ID, MEMBER_GET_DEFAULT)
+                    HookStats.markApplied(HookUtil.callerUid(), HOOK_ID, MEMBER_GET_DEFAULT, "")
                     val context = SSLContext.getInstance("TLS")
                     context.init(null, TRUST_ALL_ARRAY, null as SecureRandom?)
                     context
@@ -48,11 +47,25 @@ object SslContextHooks {
                     chain.proceed()
                 }
             }
-            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, HookStats.Status.APPLIED, "SSLContext#getDefault")
+            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, MEMBER_GET_DEFAULT, HookStats.Status.APPLIED, "")
         } catch (t: Throwable) {
             HookStats.record(
-                HookStats.GLOBAL_UID, HOOK_ID, HookStats.Status.HOOK_ERROR,
-                "SSLContext#getDefault: " + (t.message ?: t.javaClass.simpleName),
+                HookStats.GLOBAL_UID, HOOK_ID, MEMBER_GET_DEFAULT, HookStats.Status.HOOK_ERROR,
+                t.message ?: t.javaClass.simpleName,
+            )
+        }
+
+        try {
+            val setDefault = clazz.getDeclaredMethod("setDefault", SSLContext::class.java)
+            setDefault.isAccessible = true
+            xposed.hook(setDefault).intercept { chain ->
+                if (HookUtil.shouldBypass(HOOK_ID)) null else chain.proceed()
+            }
+            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, MEMBER_SET_DEFAULT, HookStats.Status.APPLIED, "")
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookStats.GLOBAL_UID, HOOK_ID, MEMBER_SET_DEFAULT, HookStats.Status.METHOD_NOT_FOUND,
+                t.message ?: t.javaClass.simpleName,
             )
         }
     }
