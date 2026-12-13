@@ -83,7 +83,7 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 
     Scaffold(
-        topBar = { CenterAlignedTopAppBar(title = { Text("PinGhost") }) },
+        topBar = { CenterAlignedTopAppBar(title = { Text("PinGhost 0.0.0.2") }) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
