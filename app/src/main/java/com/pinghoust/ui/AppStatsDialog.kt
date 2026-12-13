@@ -174,6 +174,8 @@ private fun reasonText(row: HookStatsReader.Row): String = when (row.status) {
     HookStats.Status.METHOD_NOT_FOUND -> stringResource(R.string.stats_reason_method)
     HookStats.Status.NOT_TRIGGERED -> stringResource(R.string.stats_reason_not_triggered)
     HookStats.Status.SKIPPED -> stringResource(R.string.stats_reason_skipped)
+    HookStats.Status.COVERED -> stringResource(R.string.stats_reason_covered)
+    HookStats.Status.NOT_COVERED -> stringResource(R.string.stats_reason_not_covered)
     HookStats.Status.HOOK_ERROR -> stringResource(R.string.stats_reason_error)
 }
 

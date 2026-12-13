@@ -53,6 +53,8 @@
     <string name="stats_reason_not_triggered">hook present, no call yet</string>
     <string name="stats_reason_skipped">call seen, app not a target</string>
     <string name="stats_reason_error">hook installation failed</string>
+    <string name="stats_reason_covered">abstract method covered by a hook on the calling class</string>
+    <string name="stats_reason_not_covered">abstract method not covered: no hook on the calling class</string>
     <string name="stats_for_app">Records for this app: %1$d</string>
     <string name="stats_show">Show</string>
     <string name="stats_hide">Hide</string>
