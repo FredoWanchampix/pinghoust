@@ -165,8 +165,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Перечитывает статистику применения хуков из system_server. */
     fun loadStats() {
         viewModelScope.launch {
-            stats.value = HookStatsReader.read(getApplication())
-            val moduleState = HookStatsReader.moduleState(getApplication())
+            val context = getApplication<Application>()
+            stats.value = HookStatsReader.withTargets(HookStatsReader.read(context), state.value.targets)
+            val moduleState = HookStatsReader.moduleState(context)
             transient.value = transient.value.copy(moduleActive = moduleState.active)
         }
     }

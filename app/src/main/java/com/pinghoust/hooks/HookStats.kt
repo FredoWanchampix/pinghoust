@@ -76,13 +76,14 @@ object HookStats {
         val now = System.currentTimeMillis()
         val previous = map[hookId]
         if (previous != null && !overrides(previous.status, status)) {
-            // статус не меняется, но счётчик и время обновляем
-            map[hookId] = Entry(hookId, previous.status, previous.detail, now, previous.count + 1)
+            // Повторная установка/запись того же статуса не должна раздувать счётчик:
+            // считаем только реальные перехваты вызовов (uid приложения).
+            val count = if (uid != GLOBAL_UID && previous.status == status) previous.count + 1 else previous.count
+            map[hookId] = Entry(hookId, previous.status, previous.detail, now, count)
             return
         }
-        val count = if (previous != null && previous.status == status) previous.count + 1 else 1
-        map[hookId] = Entry(hookId, status, short, now, count)
-        Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} count=$count $short")
+        map[hookId] = Entry(hookId, status, short, now, 1)
+        Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} $short")
         publisher?.invoke(serialize())
     }
 

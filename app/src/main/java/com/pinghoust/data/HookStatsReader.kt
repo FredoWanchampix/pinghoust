@@ -43,6 +43,25 @@ object HookStatsReader {
         errors = rows.count { it.status.severity == HookStats.Severity.ERROR },
     )
 
+    /**
+     * Дополняет статистику целями, по которым ещё нет записей: каждому
+     * выбранному приложению и каждому его хуку даётся запись «не срабатывал».
+     * Так в экране видно и то, что ни разу не вызывалось.
+     */
+    fun withTargets(rows: List<Row>, targets: List<TargetState>): List<Row> {
+        val result = ArrayList(rows)
+        for (target in targets) {
+            for (hookId in target.enabledHooks) {
+                if (rows.none { it.uid == target.uid && it.hookId == hookId }) {
+                    result.add(Row(target.uid, hookId, HookStats.Status.NOT_TRIGGERED, target.packageName))
+                }
+            }
+        }
+        return result.sortedWith(
+            compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId })
+        )
+    }
+
     /** Группировка записей по приложению (uid) в порядке серьёзности. */
     fun groupByApp(rows: List<Row>): List<Pair<Int, List<Row>>> =
         rows.groupBy { it.uid }
@@ -98,7 +117,9 @@ object HookStatsReader {
         }
     }
 
-    /** "uid|hookId|STATUS|updatedAt|count|detail" (старый формат без времени тоже принимается). */
+    /**
+     * Строка "uid|hookId|STATUS|updatedAt|count|detail" (старый формат без времени тоже принимается).
+     */
     private fun parseLine(line: String): Row? {
         val parts = line.split("|", limit = 6)
         if (parts.size < 4) return null
