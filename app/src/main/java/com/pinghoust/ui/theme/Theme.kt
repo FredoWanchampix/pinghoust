@@ -21,107 +21,129 @@ import androidx.compose.ui.platform.LocalContext
  * Так у каждого слоя интерфейса свой оттенок, а не один общий цвет.
  */
 
-private fun seeded(
-    primary: Long, onPrimary: Long, primaryContainer: Long, onPrimaryContainer: Long,
-    secondary: Long, onSecondary: Long, secondaryContainer: Long, onSecondaryContainer: Long,
-    tertiary: Long, onTertiary: Long, tertiaryContainer: Long, onTertiaryContainer: Long,
-    surface: Long, onSurface: Long, surfaceVariant: Long, onSurfaceVariant: Long,
-    outline: Long, outlineVariant: Long,
-    // нейтральная шкала от светлого к тёмному (surfaceContainerLowest..Highest)
-    containerLowest: Long, containerLow: Long, container: Long, containerHigh: Long, containerHighest: Long,
-    inverseSurface: Long, inverseOnSurface: Long,
-    error: Long, onError: Long,
-): ColorScheme = lightColorScheme(
-    primary = Color(primary), onPrimary = Color(onPrimary),
-    primaryContainer = Color(primaryContainer), onPrimaryContainer = Color(onPrimaryContainer),
-    secondary = Color(secondary), onSecondary = Color(onSecondary),
-    secondaryContainer = Color(secondaryContainer), onSecondaryContainer = Color(onSecondaryContainer),
-    tertiary = Color(tertiary), onTertiary = Color(onTertiary),
-    tertiaryContainer = Color(tertiaryContainer), onTertiaryContainer = Color(onTertiaryContainer),
-    background = Color(surface), onBackground = Color(onSurface),
-    surface = Color(surface), onSurface = Color(onSurface),
-    surfaceVariant = Color(surfaceVariant), onSurfaceVariant = Color(onSurfaceVariant),
-    surfaceTint = Color(primary),
-    surfaceContainerLowest = Color(containerLowest),
-    surfaceContainerLow = Color(containerLow),
-    surfaceContainer = Color(container),
-    surfaceContainerHigh = Color(containerHigh),
-    surfaceContainerHighest = Color(containerHighest),
-    outline = Color(outline), outlineVariant = Color(outlineVariant),
-    inverseSurface = Color(inverseSurface), inverseOnSurface = Color(inverseOnSurface),
-    error = Color(error), onError = Color(onError),
+private class Palette(
+    val primary: Long, val onPrimary: Long, val primaryContainer: Long, val onPrimaryContainer: Long,
+    val secondary: Long, val onSecondary: Long, val secondaryContainer: Long, val onSecondaryContainer: Long,
+    val tertiary: Long, val onTertiary: Long, val tertiaryContainer: Long, val onTertiaryContainer: Long,
+    val surface: Long, val onSurface: Long, val surfaceVariant: Long, val onSurfaceVariant: Long,
+    val outline: Long, val outlineVariant: Long,
+    val containerLowest: Long, val containerLow: Long, val container: Long,
+    val containerHigh: Long, val containerHighest: Long,
+    val inverseSurface: Long, val inverseOnSurface: Long,
+    val error: Long, val onError: Long,
 )
 
-/** Синяя тема (seed 0xFF1B6EF3), светлая. */
-private val BlueLight = seeded(
-    primary = 0xFF1B6EF3, onPrimary = 0xFFFFFFFF, primaryContainer = 0xFFD6E3FF, onPrimaryContainer = 0xFF001B3E,
-    secondary = 0xFF3C6EA5, onSecondary = 0xFFFFFFFF, secondaryContainer = 0xFFD3E4FF, onSecondaryContainer = 0xFF001C38,
-    tertiary = 0xFF6B5AA6, onTertiary = 0xFFFFFFFF, tertiaryContainer = 0xFFE9DDFF, onTertiaryContainer = 0xFF23005C,
-    surface = 0xFFF8F9FF, onSurface = 0xFF191C20, surfaceVariant = 0xFFE0E2EC, onSurfaceVariant = 0xFF44474E,
-    outline = 0xFF74777F, outlineVariant = 0xFFC4C6D0,
-    containerLowest = 0xFFFFFFFF, containerLow = 0xFFF2F3FA, container = 0xFFECEDF4, containerHigh = 0xFFE6E8EE, containerHighest = 0xFFE0E2E8,
-    inverseSurface = 0xFF2E3135, inverseOnSurface = 0xFFEFF0F7,
-    error = 0xFFBA1A1A, onError = 0xFFFFFFFF,
+/** Превращает палитру в ColorScheme; dark=true выбирает тёмную схему. */
+private fun Palette.toScheme(dark: Boolean): ColorScheme = if (!dark) {
+    lightColorScheme(
+        primary = Color(primary), onPrimary = Color(onPrimary),
+        primaryContainer = Color(primaryContainer), onPrimaryContainer = Color(onPrimaryContainer),
+        secondary = Color(secondary), onSecondary = Color(onSecondary),
+        secondaryContainer = Color(secondaryContainer), onSecondaryContainer = Color(onSecondaryContainer),
+        tertiary = Color(tertiary), onTertiary = Color(onTertiary),
+        tertiaryContainer = Color(tertiaryContainer), onTertiaryContainer = Color(onTertiaryContainer),
+        background = Color(surface), onBackground = Color(onSurface),
+        surface = Color(surface), onSurface = Color(onSurface),
+        surfaceVariant = Color(surfaceVariant), onSurfaceVariant = Color(onSurfaceVariant),
+        surfaceTint = Color(primary),
+        surfaceContainerLowest = Color(containerLowest),
+        surfaceContainerLow = Color(containerLow),
+        surfaceContainer = Color(container),
+        surfaceContainerHigh = Color(containerHigh),
+        surfaceContainerHighest = Color(containerHighest),
+        outline = Color(outline), outlineVariant = Color(outlineVariant),
+        inverseSurface = Color(inverseSurface), inverseOnSurface = Color(inverseOnSurface),
+        error = Color(error), onError = Color(onError),
+    )
+} else {
+    darkColorScheme(
+        primary = Color(primary), onPrimary = Color(onPrimary),
+        primaryContainer = Color(primaryContainer), onPrimaryContainer = Color(onPrimaryContainer),
+        secondary = Color(secondary), onSecondary = Color(onSecondary),
+        secondaryContainer = Color(secondaryContainer), onSecondaryContainer = Color(onSecondaryContainer),
+        tertiary = Color(tertiary), onTertiary = Color(onTertiary),
+        tertiaryContainer = Color(tertiaryContainer), onTertiaryContainer = Color(onTertiaryContainer),
+        background = Color(surface), onBackground = Color(onSurface),
+        surface = Color(surface), onSurface = Color(onSurface),
+        surfaceVariant = Color(surfaceVariant), onSurfaceVariant = Color(onSurfaceVariant),
+        surfaceTint = Color(primary),
+        surfaceContainerLowest = Color(containerLowest),
+        surfaceContainerLow = Color(containerLow),
+        surfaceContainer = Color(container),
+        surfaceContainerHigh = Color(containerHigh),
+        surfaceContainerHighest = Color(containerHighest),
+        outline = Color(outline), outlineVariant = Color(outlineVariant),
+        inverseSurface = Color(inverseSurface), inverseOnSurface = Color(inverseOnSurface),
+        error = Color(error), onError = Color(onError),
+    )
+}
+
+/* Светлые палитры - тона 40/90/10, тёмные - 80/20/30, поверхности - нейтральная шкала. */
+
+private val BlueLight = Palette(
+    0xFF1B6EF3, 0xFFFFFFFF, 0xFFD6E3FF, 0xFF001B3E,
+    0xFF3C6EA5, 0xFFFFFFFF, 0xFFD3E4FF, 0xFF001C38,
+    0xFF6B5AA6, 0xFFFFFFFF, 0xFFE9DDFF, 0xFF23005C,
+    0xFFF8F9FF, 0xFF191C20, 0xFFE0E2EC, 0xFF44474E,
+    0xFF74777F, 0xFFC4C6D0,
+    0xFFFFFFFF, 0xFFF2F3FA, 0xFFECEDF4, 0xFFE6E8EE, 0xFFE0E2E8,
+    0xFF2E3135, 0xFFEFF0F7,
+    0xFFBA1A1A, 0xFFFFFFFF,
 )
 
-/** Синяя тема, тёмная. */
-private val BlueDark = seeded(
-    primary = 0xFFA9C7FF, onPrimary = 0xFF003062, primaryContainer = 0xFF00468A, onPrimaryContainer = 0xFFD6E3FF,
-    secondary = 0xFFA9C7EE, onSecondary = 0xFF0D3457, secondaryContainer = 0xFF25496F, onSecondaryContainer = 0xFFD3E4FF,
-    tertiary = 0xFFC7B8F5, onTertiary = 0xFF3B2A6E, tertiaryContainer = 0xFF4B3D84, onTertiaryContainer = 0xFFE9DDFF,
-    surface = 0xFF111318, onSurface = 0xFFE2E2E9, surfaceVariant = 0xFF44474E, onSurfaceVariant = 0xFFC4C6D0,
-    outline = 0xFF8E9099, outlineVariant = 0xFF44474E,
-    containerLowest = 0xFF0C0E13, containerLow = 0xFF191C20, container = 0xFF1D2024, containerHigh = 0xFF282A2F, containerHighest = 0xFF32353A,
-    inverseSurface = 0xFFE2E2E9, inverseOnSurface = 0xFF191C20,
-    error = 0xFFFFB4AB, onError = 0xFF690005,
+private val BlueDark = Palette(
+    0xFFA9C7FF, 0xFF003062, 0xFF00468A, 0xFFD6E3FF,
+    0xFFA9C7EE, 0xFF0D3457, 0xFF25496F, 0xFFD3E4FF,
+    0xFFC7B8F5, 0xFF3B2A6E, 0xFF4B3D84, 0xFFE9DDFF,
+    0xFF111318, 0xFFE2E2E9, 0xFF44474E, 0xFFC4C6D0,
+    0xFF8E9099, 0xFF44474E,
+    0xFF0C0E13, 0xFF191C20, 0xFF1D2024, 0xFF282A2F, 0xFF32353A,
+    0xFFE2E2E9, 0xFF191C20,
+    0xFFFFB4AB, 0xFF690005,
 )
 
-/** Зелёная тема (seed 0xFF1F8A4C), светлая. */
-private val GreenLight = seeded(
-    primary = 0xFF1F8A4C, onPrimary = 0xFFFFFFFF, primaryContainer = 0xFFB6F2C6, onPrimaryContainer = 0xFF00210E,
-    secondary = 0xFF4F6352, onSecondary = 0xFFFFFFFF, secondaryContainer = 0xFFD2E8D3, onSecondaryContainer = 0xFF0C1F12,
-    tertiary = 0xFF3B6470, onTertiary = 0xFFFFFFFF, tertiaryContainer = 0xFFBFE9F8, onTertiaryContainer = 0xFF001F27,
-    surface = 0xFFF7FBF2, onSurface = 0xFF181D18, surfaceVariant = 0xFFDDE5DA, onSurfaceVariant = 0xFF414941,
-    outline = 0xFF717970, outlineVariant = 0xFFC0C9BE,
-    containerLowest = 0xFFFFFFFF, containerLow = 0xFFF1F5EC, container = 0xFFEBEFE7, containerHigh = 0xFFE5EAE1, containerHighest = 0xFFDFE4DB,
-    inverseSurface = 0xFF2D322D, inverseOnSurface = 0xFFEEF2E9,
-    error = 0xFFBA1A1A, onError = 0xFFFFFFFF,
+private val GreenLight = Palette(
+    0xFF1F8A4C, 0xFFFFFFFF, 0xFFB6F2C6, 0xFF00210E,
+    0xFF4F6352, 0xFFFFFFFF, 0xFFD2E8D3, 0xFF0C1F12,
+    0xFF3B6470, 0xFFFFFFFF, 0xFFBFE9F8, 0xFF001F27,
+    0xFFF7FBF2, 0xFF181D18, 0xFFDDE5DA, 0xFF414941,
+    0xFF717970, 0xFFC0C9BE,
+    0xFFFFFFFF, 0xFFF1F5EC, 0xFFEBEFE7, 0xFFE5EAE1, 0xFFDFE4DB,
+    0xFF2D322D, 0xFFEEF2E9,
+    0xFFBA1A1A, 0xFFFFFFFF,
 )
 
-/** Зелёная тема, тёмная. */
-private val GreenDark = seeded(
-    primary = 0xFF9BD6AB, onPrimary = 0xFF003919, primaryContainer = 0xFF005227, onPrimaryContainer = 0xFFB6F2C6,
-    secondary = 0xFFB6CCB7, onSecondary = 0xFF223526, secondaryContainer = 0xFF374B3A, onSecondaryContainer = 0xFFD2E8D3,
-    tertiary = 0xFFA3CCD9, onTertiary = 0xFF033541, tertiaryContainer = 0xFF224C58, onTertiaryContainer = 0xFFBFE9F8,
-    surface = 0xFF101510, onSurface = 0xFFDFE4DB, surfaceVariant = 0xFF414941, onSurfaceVariant = 0xFFC0C9BE,
-    outline = 0xFF8B9389, outlineVariant = 0xFF414941,
-    containerLowest = 0xFF0B0F0B, containerLow = 0xFF181D18, container = 0xFF1C211C, containerHigh = 0xFF262B26, containerHighest = 0xFF313631,
-    inverseSurface = 0xFFDFE4DB, inverseOnSurface = 0xFF181D18,
-    error = 0xFFFFB4AB, onError = 0xFF690005,
+private val GreenDark = Palette(
+    0xFF9BD6AB, 0xFF003919, 0xFF005227, 0xFFB6F2C6,
+    0xFFB6CCB7, 0xFF223526, 0xFF374B3A, 0xFFD2E8D3,
+    0xFFA3CCD9, 0xFF033541, 0xFF224C58, 0xFFBFE9F8,
+    0xFF101510, 0xFFDFE4DB, 0xFF414941, 0xFFC0C9BE,
+    0xFF8B9389, 0xFF414941,
+    0xFF0B0F0B, 0xFF181D18, 0xFF1C211C, 0xFF262B26, 0xFF313631,
+    0xFFDFE4DB, 0xFF181D18,
+    0xFFFFB4AB, 0xFF690005,
 )
 
-/** Фиолетовая тема (seed 0xFF6B4FA8), светлая. */
-private val PurpleLight = seeded(
-    primary = 0xFF6B4FA8, onPrimary = 0xFFFFFFFF, primaryContainer = 0xFFEADDFF, onPrimaryContainer = 0xFF21005D,
-    secondary = 0xFF625B71, onSecondary = 0xFFFFFFFF, secondaryContainer = 0xFFE8DEF8, onSecondaryContainer = 0xFF1D192B,
-    tertiary = 0xFF7D5260, onTertiary = 0xFFFFFFFF, tertiaryContainer = 0xFFFFD8E4, onTertiaryContainer = 0xFF31111D,
-    surface = 0xFFFEF7FF, onSurface = 0xFF1D1B20, surfaceVariant = 0xFFE7E0EC, onSurfaceVariant = 0xFF49454F,
-    outline = 0xFF79747E, outlineVariant = 0xFFCAC4D0,
-    containerLowest = 0xFFFFFFFF, containerLow = 0xFFF7F2FA, container = 0xFFF1ECF4, containerHigh = 0xFFECE6EE, containerHighest = 0xFFE6E0E9,
-    inverseSurface = 0xFF322F35, inverseOnSurface = 0xFFF5EFF7,
-    error = 0xFFBA1A1A, onError = 0xFFFFFFFF,
+private val PurpleLight = Palette(
+    0xFF6B4FA8, 0xFFFFFFFF, 0xFFEADDFF, 0xFF21005D,
+    0xFF625B71, 0xFFFFFFFF, 0xFFE8DEF8, 0xFF1D192B,
+    0xFF7D5260, 0xFFFFFFFF, 0xFFFFD8E4, 0xFF31111D,
+    0xFFFEF7FF, 0xFF1D1B20, 0xFFE7E0EC, 0xFF49454F,
+    0xFF79747E, 0xFFCAC4D0,
+    0xFFFFFFFF, 0xFFF7F2FA, 0xFFF1ECF4, 0xFFECE6EE, 0xFFE6E0E9,
+    0xFF322F35, 0xFFF5EFF7,
+    0xFFBA1A1A, 0xFFFFFFFF,
 )
 
-/** Фиолетовая тема, тёмная. */
-private val PurpleDark = seeded(
-    primary = 0xFFCFBCFF, onPrimary = 0xFF381E72, primaryContainer = 0xFF4F378B, onPrimaryContainer = 0xFFEADDFF,
-    secondary = 0xFFCCC2DC, onSecondary = 0xFF332D41, secondaryContainer = 0xFF4A4458, onSecondaryContainer = 0xFFE8DEF8,
-    tertiary = 0xFFEFB8C8, onTertiary = 0xFF4A2532, tertiaryContainer = 0xFF633B48, onTertiaryContainer = 0xFFFFD8E4,
-    surface = 0xFF141218, onSurface = 0xFFE6E0E9, surfaceVariant = 0xFF49454F, onSurfaceVariant = 0xFFCAC4D0,
-    outline = 0xFF938F99, outlineVariant = 0xFF49454F,
-    containerLowest = 0xFF0F0D13, containerLow = 0xFF1D1B20, container = 0xFF211F26, containerHigh = 0xFF2B2930, containerHighest = 0xFF36343B,
-    inverseSurface = 0xFFE6E0E9, inverseOnSurface = 0xFF1D1B20,
-    error = 0xFFFFB4AB, onError = 0xFF690005,
+private val PurpleDark = Palette(
+    0xFFCFBCFF, 0xFF381E72, 0xFF4F378B, 0xFFEADDFF,
+    0xFFCCC2DC, 0xFF332D41, 0xFF4A4458, 0xFFE8DEF8,
+    0xFFEFB8C8, 0xFF4A2532, 0xFF633B48, 0xFFFFD8E4,
+    0xFF141218, 0xFFE6E0E9, 0xFF49454F, 0xFFCAC4D0,
+    0xFF938F99, 0xFF49454F,
+    0xFF0F0D13, 0xFF1D1B20, 0xFF211F26, 0xFF2B2930, 0xFF36343B,
+    0xFFE6E0E9, 0xFF1D1B20,
+    0xFFFFB4AB, 0xFF690005,
 )
 
 /** Вариант цветовой схемы из настроек. */
@@ -146,10 +168,10 @@ fun PinGhostTheme(
     val scheme: ColorScheme = when {
         variant == ThemeVariant.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        variant == ThemeVariant.BLUE -> if (dark) BlueDark else BlueLight
-        variant == ThemeVariant.GREEN -> if (dark) GreenDark else GreenLight
-        variant == ThemeVariant.PURPLE -> if (dark) PurpleDark else PurpleLight
-        else -> if (dark) BlueDark else BlueLight
+        variant == ThemeVariant.BLUE -> BlueLight.toScheme(dark)
+        variant == ThemeVariant.GREEN -> GreenLight.toScheme(dark)
+        variant == ThemeVariant.PURPLE -> PurpleLight.toScheme(dark)
+        else -> BlueLight.toScheme(dark)
     }
     MaterialExpressiveTheme(
         colorScheme = scheme,
