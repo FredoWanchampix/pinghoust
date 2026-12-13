@@ -53,7 +53,7 @@ object FrameworkConfig {
         }
 
         companion object {
-            val EMPTY = Snapshot(Collections.emptyMap())
+            val EMPTY = Snapshot(emptyMap<Int, Set<String>>())
         }
     }
 
@@ -147,18 +147,10 @@ object FrameworkConfig {
                 if (colon <= 0) continue
                 val uid = entry.substring(0, colon).toIntOrNull() ?: continue
                 val hooks = entry.substring(colon + 1).split(",").filter { it.isNotBlank() }
-                enaabledGet(enabled, uid).addAll(hooks)
+                val set = enabled.getOrPut(uid) { HashSet() }
+                set.addAll(hooks)
             }
         }
-        return Snapshot(enabled)
-    }
-
-    private fun enaabledGet(map: Map<Int, MutableSet<String>>, uid: Int): MutableSet<String> {
-        var set = map[uid]
-        if (set == null) {
-            set = HashSet()
-            map[uid] = set
-        }
-        return set
+        return Snapshot(enabled.mapValues { it.value.toSet() })
     }
 }
