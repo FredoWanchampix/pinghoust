@@ -29,9 +29,10 @@
     <string name="module_active">активен</string>
     <string name="module_inactive">не активен</string>
     <string name="actions_title">Действия</string>
-    <string name="clear_targets">Очистить все цели</string>
-    <string name="clear_targets_done">Цели очищены: %1$d</string>
-    <string name="clear_targets_none">Список целей уже пуст</string>
+    <string name="clear_targets">Сбросить хуки у всех приложений</string>
+    <string name="clear_targets_done">Хуки сброшены у приложений: %1$d. Их процессы остановлены.</string>
+    <string name="clear_targets_manual">Хуки сброшены у приложений: %1$d. Root недоступен, остановите вручную: %2$s</string>
+    <string name="clear_targets_none">Нет приложений с включёнными хуками</string>
 
     <string name="stats_title">Статистика хуков</string>
     <string name="stats_open">Статистика хуков</string>

@@ -29,9 +29,10 @@
     <string name="module_active">active</string>
     <string name="module_inactive">not active</string>
     <string name="actions_title">Actions</string>
-    <string name="clear_targets">Clear all targets</string>
-    <string name="clear_targets_done">Cleared targets: %1$d</string>
-    <string name="clear_targets_none">Target list is already empty</string>
+    <string name="clear_targets">Reset hooks for all apps</string>
+    <string name="clear_targets_done">Hooks reset for %1$d app(s). Their processes were stopped.</string>
+    <string name="clear_targets_manual">Hooks reset for %1$d app(s). Root is unavailable, stop manually: %2$s</string>
+    <string name="clear_targets_none">No apps with enabled hooks</string>
 
     <string name="stats_title">Hook statistics</string>
     <string name="stats_open">Hook statistics</string>

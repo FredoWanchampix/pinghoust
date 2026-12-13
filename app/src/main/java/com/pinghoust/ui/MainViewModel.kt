@@ -130,20 +130,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Очищает цели и сообщает результат через snackbar. */
+    /**
+     * Сбрасывает хуки у всех приложений: очищает список целей, затем
+     * останавливает процессы приложений через root. Если root недоступен,
+     * сообщает, какие приложения нужно остановить вручную.
+     */
     fun clearTargets() {
         viewModelScope.launch {
-            val count = settings.targets.size
-            repository.setTargets(emptyMap())
-            transient.value = transient.value.copy(
-                snackbar = getApplication<Application>().getString(
-                    if (count == 0) com.pinghoust.R.string.clear_targets_none
-                    else com.pinghoust.R.string.clear_targets_done,
-                    count,
+            val targets = settings.targets.keys.toList()
+            if (targets.isEmpty()) {
+                transient.value = transient.value.copy(
+                    snackbar = getApplication<Application>().getString(com.pinghoust.R.string.clear_targets_none),
                 )
+                return@launch
+            }
+            repository.setTargets(emptyMap())
+            val packages = targets.mapNotNull { uid -> resolvePackage(uid) }
+            val stopped = TargetsRepository.forceStopAll(packages)
+            val app = getApplication<Application>()
+            transient.value = transient.value.copy(
+                snackbar = when {
+                    stopped -> app.getString(com.pinghoust.R.string.clear_targets_done, targets.size)
+                    else -> app.getString(
+                        com.pinghoust.R.string.clear_targets_manual, targets.size, packages.joinToString(", "),
+                    )
+                }
             )
         }
     }
+
+    /** Имя пакета по uid (для остановки процесса). */
+    private fun resolvePackage(uid: Int): String? =
+        state.value.apps.firstOrNull { it.uid == uid }?.packageName
+            ?: getApplication<Application>().packageManager.getPackagesForUid(uid)?.firstOrNull()
 
     fun snackbarShown() {
         transient.value = transient.value.copy(snackbar = null)

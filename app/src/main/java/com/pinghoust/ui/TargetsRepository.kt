@@ -66,5 +66,26 @@ object TargetsRepository {
         }
     }
 
+    /**
+     * Останавливает процессы перечисленных приложений через root.
+     *
+     * @return true, если root доступен и все команды отработали успешно;
+     *         false, если root не выдан (тогда приложения нужно остановить вручную).
+     */
+    suspend fun forceStopAll(packageNames: List<String>): Boolean = withContext(Dispatchers.IO) {
+        if (packageNames.isEmpty()) return@withContext true
+        var allOk = true
+        // одна команда su на все пакеты: быстрее и меньше запросов разрешения
+        val command = packageNames.joinToString("; ") { "am force-stop $it" }
+        try {
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", command))
+            val exit = process.waitFor()
+            allOk = exit == 0
+        } catch (_: Throwable) {
+            allOk = false
+        }
+        allOk
+    }
+
     fun allHookIds(): List<String> = HookCatalog.allIds().toList()
 }
