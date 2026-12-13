@@ -137,10 +137,25 @@ private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
         }
         Text(
             (if (isApp) stringResource(R.string.stats_source_app) else stringResource(R.string.stats_source_system))
-                + " · " + reasonText(row),
+                + " · " + reasonText(row) + " · " + metaText(row),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Время и число событий: для системы это установка, для приложения вызовы. */
+@Composable
+private fun metaText(row: HookStatsReader.Row): String {
+    if (row.updatedAt <= 0) {
+        return stringResource(R.string.stats_meta_no_calls)
+    }
+    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+        .format(java.util.Date(row.updatedAt))
+    return if (row.uid == HookStats.GLOBAL_UID) {
+        stringResource(R.string.stats_meta_install, time)
+    } else {
+        stringResource(R.string.stats_meta, time, row.count)
     }
 }
 
