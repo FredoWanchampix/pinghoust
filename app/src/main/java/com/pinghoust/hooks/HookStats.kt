@@ -1,7 +1,6 @@
 package com.pinghoust.hooks
 
 import android.util.Log
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -10,13 +9,11 @@ import java.util.concurrent.ConcurrentHashMap
  * Записи двух видов:
  *  - GLOBAL (uid = -1): результат установки хука в системе (класс/метод найден
  *    или нет). Одинаково для всех приложений;
- *  - PER-UID (uid приложения): хук реально сработал на вызове приложения
- *    или был перехвачен, но приложение не входит в цели.
+ *  - PER-UID (uid приложения): хук сработал на вызове приложения,
+ *    либо был перехвачен, но приложение не входит в цели.
  *
- * Куда попадают данные:
- *  - файл в каталоге модуля (его читает интерфейс: logcat обычному приложению
- *    на Android 11+ недоступен);
- *  - logcat (тег PinGhost) для отладки через root.
+ * Каждая запись сразу передаётся через publisher (ContentProvider модуля),
+ * поэтому интерфейс читает её без доступа к памяти system_server.
  */
 object HookStats {
 
@@ -25,9 +22,9 @@ object HookStats {
 
     private const val TAG = "PinGhost"
 
-    /** Файл статистики в каталоге модуля (общий для system_server и UI). */
+    /** Функция публикации строк "uid|hookId|status|detail" наружу (ставится HookInstaller). */
     @Volatile
-    var statsFile: File? = null
+    var publisher: ((Array<String>) -> Unit)? = null
 
     /** Насколько серьёзен исход. */
     enum class Severity { SUCCESS, NEUTRAL, ERROR }
@@ -60,9 +57,7 @@ object HookStats {
 
     private const val MAX_DETAIL = 160
 
-    /**
-     * Записывает результат. Приоритет: HOOK_ERROR > APPLIED > нейтральные.
-     */
+    /** Записывает результат. Приоритет: HOOK_ERROR > APPLIED > нейтральные. */
     @JvmStatic
     fun record(uid: Int, hookId: String, status: Status, detail: String) {
         val map = STATS.getOrPut(uid) { ConcurrentHashMap() }
@@ -73,18 +68,7 @@ object HookStats {
         }
         map[hookId] = Entry(hookId, status, short)
         Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} $short")
-        appendToFile("$uid|$hookId|${status.name}|$short")
-    }
-
-    /** Дописывает строку в файл статистики, если он задан. */
-    private fun appendToFile(line: String) {
-        val file = statsFile ?: return
-        try {
-            file.parentFile?.mkdirs()
-            file.appendText(line + "\n")
-        } catch (ignored: Throwable) {
-            // запись не критична для работы хуков
-        }
+        publisher?.invoke(serialize())
     }
 
     /** Решает, заменяет ли новый статус старый. */

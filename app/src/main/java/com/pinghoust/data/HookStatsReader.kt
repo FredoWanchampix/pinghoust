@@ -39,9 +39,7 @@ object HookStatsReader {
 
     suspend fun read(context: Context): List<Row> = withContext(Dispatchers.IO) {
         val rows = LinkedHashMap<String, Row>()
-        for (r in readFromFile(context)) rows[r.uid.toString() + ":" + r.hookId] = r
         for (r in readFromProvider(context)) rows[r.uid.toString() + ":" + r.hookId] = r
-        for (r in readFromLogcat()) rows[r.uid.toString() + ":" + r.hookId] = r
         rows.values.sortedWith(compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId }))
     }
 
