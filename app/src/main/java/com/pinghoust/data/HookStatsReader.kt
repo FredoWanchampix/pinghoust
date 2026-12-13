@@ -9,15 +9,17 @@ import kotlinx.coroutines.withContext
 /**
  * Чтение статистики хуков, которую system_server публикует через ContentProvider.
  *
- * Запись ведётся по каждому методу: категория хука (hookId), класс#метод,
- * статус, время и число вызовов. Приложение-владелец в статистике показывается
- * по uid (uid -1 = глобальные записи об установке хуков в системе).
+ * Иерархия для интерфейса:
+ *  приложение (uid)  ->  категория хука (hookId)  ->  методы с результатом.
+ *
+ * uid -1 это глобальные записи об установке хуков в системе, они всегда
+ * идут отдельной группой.
  */
 object HookStatsReader {
 
     private const val AUTHORITY = "com.pinghoust.config"
 
-    /** Одна запись: категория, метод, статус, время, счётчик. */
+    /** Одна запись: категория, метод, статус, причина, время, счётчик. */
     data class Row(
         val uid: Int,
         val hookId: String,
@@ -30,13 +32,23 @@ object HookStatsReader {
 
     /** Все методы одной категории для одного uid. */
     data class CategoryGroup(
-        val uid: Int,
         val hookId: String,
         val rows: List<Row>,
     ) {
         val applied: Int get() = rows.count { it.status.severity == HookStats.Severity.SUCCESS }
         val neutral: Int get() = rows.count { it.status.severity == HookStats.Severity.NEUTRAL }
         val errors: Int get() = rows.count { it.status.severity == HookStats.Severity.ERROR }
+    }
+
+    /** Все категории одного приложения. */
+    data class AppGroup(
+        val uid: Int,
+        val categories: List<CategoryGroup>,
+    ) {
+        val applied: Int get() = categories.sumOf { it.applied }
+        val neutral: Int get() = categories.sumOf { it.neutral }
+        val errors: Int get() = categories.sumOf { it.errors }
+        val methods: Int get() = categories.sumOf { it.rows.size }
     }
 
     /** Состояние модуля в system_server. */
@@ -57,19 +69,25 @@ object HookStatsReader {
     )
 
     /**
-     * Группировка по uid и категории: каждая категория раскрывается в список методов.
-     * Порядок: сначала приложения (по uid), в конце глобальные записи системы.
+     * Полная иерархия: приложение -> категория -> методы.
+     * Глобальная группа (установка в системе) всегда первая.
      */
-    fun groupCategories(rows: List<Row>): List<CategoryGroup> =
-        rows.groupBy { it.uid to it.hookId }
-            .map { (key, list) -> CategoryGroup(key.first, key.second, list.sortedBy { it.member }) }
-            .sortedWith(
-                compareBy(
-                    { it.uid == HookStats.GLOBAL_UID },
-                    { -it.errors },
-                    { it.uid },
-                    { it.hookId },
+    fun groupByApp(rows: List<Row>): List<AppGroup> =
+        rows.groupBy { it.uid }
+            .map { (uid, list) ->
+                AppGroup(
+                    uid = uid,
+                    categories = list.groupBy { it.hookId }
+                        .map { (hookId, methods) ->
+                            CategoryGroup(hookId, methods.sortedBy { it.member })
+                        }
+                        .sortedWith(
+                            compareBy({ -it.errors }, { -it.applied }, { it.hookId })
+                        ),
                 )
+            }
+            .sortedWith(
+                compareBy({ it.uid != HookStats.GLOBAL_UID }, { -it.errors }, { it.uid })
             )
 
     /**

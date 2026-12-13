@@ -43,7 +43,15 @@
     <string name="stats_errors">ошибки</string>
     <string name="stats_group_system">Установка хуков в системе</string>
     <string name="stats_meta">%1$s · вызовов: %2$d</string>
+    <string name="stats_meta_install">%1$s · установка</string>
     <string name="stats_meta_no_calls">вызовов не было</string>
+    <string name="stats_reason_installed">хук установлен</string>
+    <string name="stats_reason_caught">вызов перехвачен</string>
+    <string name="stats_reason_class">класса нет в этой системе</string>
+    <string name="stats_reason_method">метода нет в этой системе</string>
+    <string name="stats_reason_not_triggered">хук стоит, вызова не было</string>
+    <string name="stats_reason_skipped">вызов был, приложение не в целях</string>
+    <string name="stats_reason_error">ошибка при установке хука</string>
 
     <string name="appearance_title">Оформление</string>
     <string name="theme_title">Цветовая тема</string>
