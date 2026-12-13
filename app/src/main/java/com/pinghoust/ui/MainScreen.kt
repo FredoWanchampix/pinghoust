@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -149,14 +150,14 @@ fun MainScreen(viewModel: MainViewModel) {
         HookInfoDialog(hook = HookCatalog.get(hookId), onDismiss = viewModel::hideHookInfo)
     }
 
-    if (state.showStats) {
-            val labels = appLabels(state.targets)
-            HookStatsDialog(
-                rows = state.stats,
-                labels = labels,
-                onRefresh = viewModel::loadStats,
-                onDismiss = viewModel::closeStats,
-            )
+    val statsTarget = state.statsTarget
+    if (statsTarget != null) {
+        AppStatsDialog(
+            target = statsTarget,
+            rows = state.stats,
+            onRefresh = viewModel::loadStats,
+            onDismiss = viewModel::closeStats,
+        )
     }
 }
 
@@ -213,6 +214,9 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
                     },
                     trailingContent = {
                         Row {
+                            IconButton(onClick = { viewModel.openStats(target) }) {
+                                Icon(Icons.Default.Description, contentDescription = stringResource(R.string.stats_open))
+                            }
                             IconButton(onClick = { viewModel.restartApp(target.packageName) }) {
                                 Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.restart_app))
                             }
@@ -272,12 +276,6 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.actions_title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedButton(
-                onClick = { viewModel.openStats() },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.stats_open))
-            }
             Button(
                 onClick = { viewModel.clearTargets() },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

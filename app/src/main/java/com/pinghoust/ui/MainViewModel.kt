@@ -30,7 +30,7 @@ data class MainUiState(
     val language: String = "",
     val snackbar: String? = null,
     val stats: List<HookStatsReader.Row> = emptyList(),
-    val showStats: Boolean = false,
+    val statsTarget: TargetState? = null,
     val moduleActive: Boolean = false,
 )
 
@@ -94,16 +94,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadApps(!transient.value.includeSystem)
     }
 
+
+    fun editTarget(target: TargetState) {
+        transient.value = transient.value.copy(editing = target)
+        loadStats()
+    }
+
     fun editApp(app: AppEntry) {
         val existing = state.value.targets.firstOrNull { it.uid == app.uid }
         transient.value = transient.value.copy(
             showPicker = false,
             editing = existing ?: TargetState(app.uid, app.packageName, app.label, emptySet()),
         )
-    }
-
-    fun editTarget(target: TargetState) {
-        transient.value = transient.value.copy(editing = target)
         loadStats()
     }
 
@@ -177,13 +179,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openStats() {
+    fun openStats(target: TargetState) {
         loadStats()
-        transient.value = transient.value.copy(showStats = true)
+        transient.value = transient.value.copy(statsTarget = target)
     }
 
     fun closeStats() {
-        transient.value = transient.value.copy(showStats = false)
+        transient.value = transient.value.copy(statsTarget = null)
     }
 
     fun showHookInfo(id: String) {

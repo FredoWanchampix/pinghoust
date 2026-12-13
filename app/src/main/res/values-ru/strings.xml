@@ -3,7 +3,7 @@
     <string name="app_name">PinGhost</string>
     <string name="module_description">PinGhost - отключает проверку SSL-сертификатов для выбранных приложений через system_server</string>
 
-    <string name="tab_targets">Цели</string>
+    <string name="tab_targets">Приложения</string>
     <string name="tab_settings">Настройки</string>
     <string name="add_app">Добавить приложение</string>
     <string name="search_hint">Поиск приложений</string>
@@ -52,6 +52,9 @@
     <string name="stats_reason_not_triggered">хук стоит, вызова не было</string>
     <string name="stats_reason_skipped">вызов был, приложение не в целях</string>
     <string name="stats_reason_error">ошибка при установке хука</string>
+    <string name="stats_for_app">Записей по приложению: %1$d</string>
+    <string name="stats_show">Показать</string>
+    <string name="stats_hide">Скрыть</string>
 
     <string name="appearance_title">Оформление</string>
     <string name="theme_title">Цветовая тема</string>
