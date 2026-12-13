@@ -6,19 +6,20 @@ import android.os.Bundle
 import com.pinghoust.hooks.HookStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
- * Чтение статистики хуков из system_server.
+ * Чтение статистики хуков.
  *
- * Основной источник: logcat (тег PinGhost, строки "STATS ..."), потому что
- * HookStats живёт в процессе system_server, а провайдер модуля отвечает из
- * процесса приложения и его память не видит. Если провайдер отдаст данные,
- * они тоже учитываются.
+ * Основной источник - файл в каталоге модуля, куда HookStats дописывает строки
+ * из system_server. Logcat обычному приложению на Android 11+ недоступен,
+ * поэтому он используется только как запасной вариант (при наличии доступа).
  */
 object HookStatsReader {
 
     private const val AUTHORITY = "com.pinghoust.config"
     private const val METHOD_GET_HOOK_STATS = "GET_HOOK_STATS"
+    private const val FILE_NAME = "hook_stats.txt"
 
     data class Row(
         val uid: Int,
@@ -27,12 +28,8 @@ object HookStatsReader {
         val detail: String,
     )
 
-    /** Сводка: сколько записей по каждому исходу. */
-    data class Summary(
-        val applied: Int = 0,
-        val neutral: Int = 0,
-        val errors: Int = 0,
-    )
+    /** Сводка по исходам. */
+    data class Summary(val applied: Int = 0, val neutral: Int = 0, val errors: Int = 0)
 
     fun summarize(rows: List<Row>): Summary = Summary(
         applied = rows.count { it.status.severity == HookStats.Severity.SUCCESS },
@@ -42,11 +39,26 @@ object HookStatsReader {
 
     suspend fun read(context: Context): List<Row> = withContext(Dispatchers.IO) {
         val rows = LinkedHashMap<String, Row>()
+        for (r in readFromFile(context)) rows[r.uid.toString() + ":" + r.hookId] = r
         for (r in readFromProvider(context)) rows[r.uid.toString() + ":" + r.hookId] = r
         for (r in readFromLogcat()) rows[r.uid.toString() + ":" + r.hookId] = r
-        rows.values.sortedWith(
-            compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId })
-        )
+        rows.values.sortedWith(compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId }))
+    }
+
+    /** Файл, который пишет system_server: последняя запись по каждому uid:hookId. */
+    private fun readFromFile(context: Context): List<Row> {
+        return try {
+            val file = File(context.filesDir, FILE_NAME)
+            if (!file.exists()) return emptyList()
+            val last = LinkedHashMap<String, Row>()
+            file.forEachLine { line ->
+                val row = parseLine(line) ?: return@forEachLine
+                last[row.uid.toString() + ":" + row.hookId] = row
+            }
+            last.values.toList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     private fun readFromProvider(context: Context): List<Row> {
@@ -61,7 +73,6 @@ object HookStatsReader {
         }
     }
 
-    /** Читает строки "STATS uid=... hook=... status=... <detail>" из logcat. */
     private fun readFromLogcat(): List<Row> {
         return try {
             val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "PinGhost:I"))
@@ -80,8 +91,7 @@ object HookStatsReader {
     /** "uid=10306 hook=trust_manager status=APPLIED детали" */
     private fun parseStats(body: String): Row? {
         val tokens = body.split(" ")
-        val uid = tokens.firstOrNull { it.startsWith("uid=") }?.removePrefix("uid=")?.toIntOrNull()
-            ?: return null
+        val uid = tokens.firstOrNull { it.startsWith("uid=") }?.removePrefix("uid=")?.toIntOrNull() ?: return null
         val hook = tokens.firstOrNull { it.startsWith("hook=") }?.removePrefix("hook=") ?: return null
         val status = tokens.firstOrNull { it.startsWith("status=") }?.removePrefix("status=")
             ?.let { runCatching { HookStats.Status.valueOf(it) }.getOrNull() } ?: return null
@@ -89,6 +99,7 @@ object HookStatsReader {
         return Row(uid, hook, status, detail)
     }
 
+    /** "uid|hookId|STATUS|detail" */
     private fun parseLine(line: String): Row? {
         val parts = line.split("|", limit = 4)
         if (parts.size < 4) return null

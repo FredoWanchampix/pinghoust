@@ -1,6 +1,7 @@
 package com.pinghoust.hooks
 
 import android.util.Log
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -9,14 +10,13 @@ import java.util.concurrent.ConcurrentHashMap
  * Записи двух видов:
  *  - GLOBAL (uid = -1): результат установки хука в системе (класс/метод найден
  *    или нет). Одинаково для всех приложений;
- *  - PER-UID (uid приложения): хук реально сработал на вызове этого приложения.
- *
- * Статусы бывают успешные, нейтральные (ничего не сломалось, просто нечего
- * перехватывать в этой версии приложения/системы) и ошибочные.
+ *  - PER-UID (uid приложения): хук реально сработал на вызове приложения
+ *    или был перехвачен, но приложение не входит в цели.
  *
  * Куда попадают данные:
- *  - logcat (тег PinGhost) сразу при записи: читаемо из другого процесса;
- *  - ContentProvider модуля (метод GET_HOOK_STATS): интерфейс.
+ *  - файл в каталоге модуля (его читает интерфейс: logcat обычному приложению
+ *    на Android 11+ недоступен);
+ *  - logcat (тег PinGhost) для отладки через root.
  */
 object HookStats {
 
@@ -24,6 +24,10 @@ object HookStats {
     const val GLOBAL_UID = -1
 
     private const val TAG = "PinGhost"
+
+    /** Файл статистики в каталоге модуля (общий для system_server и UI). */
+    @Volatile
+    var statsFile: File? = null
 
     /** Насколько серьёзен исход. */
     enum class Severity { SUCCESS, NEUTRAL, ERROR }
@@ -58,7 +62,6 @@ object HookStats {
 
     /**
      * Записывает результат. Приоритет: HOOK_ERROR > APPLIED > нейтральные.
-     * Повторная нейтральная запись не перетирает уже записанный APPLIED.
      */
     @JvmStatic
     fun record(uid: Int, hookId: String, status: Status, detail: String) {
@@ -70,11 +73,23 @@ object HookStats {
         }
         map[hookId] = Entry(hookId, status, short)
         Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} $short")
+        appendToFile("$uid|$hookId|${status.name}|$short")
+    }
+
+    /** Дописывает строку в файл статистики, если он задан. */
+    private fun appendToFile(line: String) {
+        val file = statsFile ?: return
+        try {
+            file.parentFile?.mkdirs()
+            file.appendText(line + "\n")
+        } catch (ignored: Throwable) {
+            // запись не критична для работы хуков
+        }
     }
 
     /** Решает, заменяет ли новый статус старый. */
     private fun overrides(old: Status, new: Status): Boolean = when {
-        new.severity == Severity.ERROR -> old.severity != Severity.ERROR || true
+        new.severity == Severity.ERROR -> old.severity != Severity.ERROR
         old.severity == Severity.ERROR -> false
         new.severity == Severity.SUCCESS -> old.severity != Severity.SUCCESS
         else -> old.severity == Severity.NEUTRAL && old != new
@@ -86,11 +101,7 @@ object HookStats {
         record(uid, hookId, Status.APPLIED, detail)
     }
 
-    /** Запись для uid/hookId, если есть. */
-    @JvmStatic
-    fun get(uid: Int, hookId: String): Entry? = STATS[uid]?.get(hookId)
-
-    /** Сериализация для ContentProvider: строки "uid|hookId|status|detail". */
+    /** Сериализация: строки "uid|hookId|status|detail". */
     @JvmStatic
     fun serialize(): Array<String> {
         val out = ArrayList<String>()

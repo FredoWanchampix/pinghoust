@@ -30,6 +30,22 @@ object HookInstaller {
         if (installed) return
         installed = true
 
+        // Файл статистики в каталоге модуля: system_server пишет, интерфейс читает.
+        try {
+            val context = Class.forName("android.app.ActivityThread")
+                .getMethod("currentActivityThread").invoke(null)
+            val systemContext = Class.forName("android.app.ActivityThread")
+                .getMethod("getSystemContext").invoke(context) as android.content.Context?
+            val moduleContext = systemContext?.createPackageContext(
+                "com.pinghoust", android.content.Context.CONTEXT_INCLUDE_CODE or
+                    android.content.Context.CONTEXT_IGNORE_SECURITY,
+            )
+            com.pinghoust.hooks.HookStats.statsFile = java.io.File(moduleContext?.filesDir, "hook_stats.txt")
+            android.util.Log.i(TAG, "stats file: " + com.pinghoust.hooks.HookStats.statsFile)
+        } catch (t: Throwable) {
+            android.util.Log.w(TAG, "stats file unavailable: " + t.message)
+        }
+
         TrustManagerHooks.install(xposed, classLoader)
         SslContextHooks.install(xposed, classLoader)
         SslSocketHooks.install(xposed, classLoader)
