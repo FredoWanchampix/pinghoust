@@ -56,6 +56,9 @@
     <string name="stats_for_app">Записей по приложению: %1$d</string>
     <string name="stats_show">Показать</string>
     <string name="stats_hide">Скрыть</string>
+    <string name="stats_source_system">система</string>
+    <string name="stats_source_app">приложение</string>
+    <string name="stats_category_summary">установлено: %1$d · приложение: %2$d / %3$d / %4$d</string>
 
     <string name="appearance_title">Оформление</string>
     <string name="theme_title">Цветовая тема</string>

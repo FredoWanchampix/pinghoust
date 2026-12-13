@@ -56,6 +56,9 @@
     <string name="stats_for_app">Records for this app: %1$d</string>
     <string name="stats_show">Show</string>
     <string name="stats_hide">Hide</string>
+    <string name="stats_source_system">system</string>
+    <string name="stats_source_app">app</string>
+    <string name="stats_category_summary">installed: %1$d · app: %2$d / %3$d / %4$d</string>
 
     <string name="appearance_title">Appearance</string>
     <string name="theme_title">Theme</string>
