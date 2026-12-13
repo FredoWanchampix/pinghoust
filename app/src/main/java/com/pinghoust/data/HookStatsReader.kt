@@ -40,7 +40,14 @@ object HookStatsReader {
         errors = rows.count { it.status.severity == HookStats.Severity.ERROR },
     )
 
-    /** Состояние модуля: активен, пока жив system_server с отчитавшимся pid. */
+    /**
+     * Состояние модуля.
+     *
+     * Проверять живость pid через /proc нельзя: Android скрывает процессы чужих
+     * uid (hidepid), и /proc/<system_server> приложению не виден. Поэтому активным
+     * считаем модуль, если system_server вообще опубликовал состояние (загрузился
+     * и отработал onSystemServerStarting), а не если ответ свежий.
+     */
     suspend fun moduleState(context: Context): ModuleState = withContext(Dispatchers.IO) {
         try {
             val bundle = context.contentResolver.call(
@@ -52,9 +59,7 @@ object HookStatsReader {
             val version = parts.getOrNull(0).orEmpty()
             val pid = parts.getOrNull(1)?.toIntOrNull() ?: 0
             val updatedAt = parts.getOrNull(2)?.toLongOrNull() ?: 0L
-            // Модуль живёт в system_server: пока этот процесс существует, состояние актуально.
-            val alive = pid > 0 && java.io.File("/proc/$pid").exists()
-            ModuleState(alive, version, pid, updatedAt)
+            ModuleState(true, version, pid, updatedAt)
         } catch (_: Throwable) {
             ModuleState(false)
         }
