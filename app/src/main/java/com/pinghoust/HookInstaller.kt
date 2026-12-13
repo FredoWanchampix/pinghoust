@@ -4,9 +4,7 @@ import android.util.Log
 import com.pinghoust.hooks.ApacheHttpHooks
 import com.pinghoust.hooks.CertificatePinnerHooks
 import com.pinghoust.hooks.ConscryptHooks
-import com.pinghoust.hooks.CronetHooks
 import com.pinghoust.hooks.HookStats
-import com.pinghoust.hooks.HookUtil
 import com.pinghoust.hooks.HostnameVerifierHooks
 import com.pinghoust.hooks.NetworkSecurityConfigHooks
 import com.pinghoust.hooks.OkHttpHooks
@@ -28,44 +26,10 @@ object HookInstaller {
     @Volatile
     private var installed = false
 
-    @Volatile
-    private var installedInApp = false
-
     /** Сбрасывает флаг после hot reload, чтобы хуки установились заново. */
     @JvmStatic
     fun reset() {
         installed = false
-        installedInApp = false
-    }
-
-    /**
-     * Установка хуков в процессе целевого приложения (не system_server).
-     *
-     * Здесь Binder.getCallingUid() не работает как фильтр «приложение», поэтому
-     * хуки ставятся для всех вызовов внутри этого процесса: раз LSPosed загрузил
-     * модуль в приложение, скрывать нужно всё, что оно проверяет.
-     */
-    @Synchronized
-    @JvmStatic
-    fun installInApp(xposed: XposedInterface, classLoader: ClassLoader) {
-        if (installedInApp) return
-        installedInApp = true
-        Log.i(TAG, "installInApp start, pid=" + android.os.Process.myPid())
-        HookUtil.localProcess = true
-
-        TrustManagerHooks.install(xposed, classLoader)
-        SslContextHooks.install(xposed, classLoader)
-        SslSocketHooks.install(xposed, classLoader)
-        HostnameVerifierHooks.install(xposed, classLoader)
-        NetworkSecurityConfigHooks.install(xposed, classLoader)
-        WebViewHooks.install(xposed, classLoader)
-        ConscryptHooks.install(xposed, classLoader)
-        ApacheHttpHooks.install(xposed, classLoader)
-
-        // Cronet: проверка сертификатов в этом приложении идёт через X509Util.
-        CronetHooks.install(xposed, classLoader)
-
-        Log.i(TAG, "installInApp done")
     }
 
     @Synchronized

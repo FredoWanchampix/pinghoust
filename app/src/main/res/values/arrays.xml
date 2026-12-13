@@ -2,6 +2,5 @@
 <resources>
     <string-array name="xposedscope" translatable="false">
         <item>system</item>
-        <item>com.mixagent.ai</item>
     </string-array>
 </resources>

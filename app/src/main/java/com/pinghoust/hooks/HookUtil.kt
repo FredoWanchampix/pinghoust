@@ -24,10 +24,6 @@ object HookUtil {
 
     private val CALLER = ThreadLocal<Int>()
 
-    /** true, если модуль работает внутри процесса целевого приложения. */
-    @Volatile
-    var localProcess = false
-
     /** uid, от имени которого выполняется текущий код. */
     @JvmStatic
     fun callerUid(): Int {
@@ -54,9 +50,6 @@ object HookUtil {
     /** Нужно ли этому хуку вмешаться в текущий вызов. */
     @JvmStatic
     fun shouldBypass(hookId: String): Boolean {
-        // В процессе целевого приложения фильтр по uid не нужен: всё в этом
-        // процессе принадлежит приложению, которое мы выбрали.
-        if (localProcess) return true
         val uid = callerUid()
         if (uid <= 0 || uid == SYSTEM_UID) return false
         return FrameworkConfig.isEnabled(uid, hookId)

@@ -32,25 +32,13 @@ class ModuleMain : XposedModule() {
     @RequiresApi(android.os.Build.VERSION_CODES.Q)
     override fun onPackageLoaded(@NonNull param: XposedModuleInterface.PackageLoadedParam) {
         if (!param.isFirstPackage) return
-        val name = param.packageName
-        // System Framework: хуки в system_server.
-        if (name == "android") {
-            Log.i(TAG, "ENTRY onPackageLoaded system pid=" + android.os.Process.myPid())
-            try {
-                HookInstaller.install(this, param.defaultClassLoader)
-            } catch (t: Throwable) {
-                Log.e(TAG, "install failed", t)
-            }
-            return
-        }
-        // Целевое приложение: те же хуки ставятся в его процессе.
-        if (name == TARGET_PACKAGE) {
-            Log.i(TAG, "ENTRY onPackageLoaded target=$name pid=" + android.os.Process.myPid())
-            try {
-                HookInstaller.installInApp(this, param.defaultClassLoader)
-            } catch (t: Throwable) {
-                Log.e(TAG, "install in app failed", t)
-            }
+        // Запасной путь: часть версий фреймворка вызывает onPackageLoaded вместо onSystemServerStarting.
+        if (param.packageName != "android") return
+        Log.i(TAG, "ENTRY onPackageLoaded pid=" + android.os.Process.myPid())
+        try {
+            HookInstaller.install(this, param.defaultClassLoader)
+        } catch (t: Throwable) {
+            Log.e(TAG, "install failed", t)
         }
     }
 
@@ -79,6 +67,5 @@ class ModuleMain : XposedModule() {
 
     private companion object {
         const val TAG = "PinGhost"
-        const val TARGET_PACKAGE = "com.mixagent.ai"
     }
 }
