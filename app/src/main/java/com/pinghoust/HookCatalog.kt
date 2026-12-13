@@ -1,7 +1,6 @@
 package com.pinghoust
 
 import java.util.LinkedHashMap
-import java.util.List
 import java.util.Map
 
 /**
@@ -32,10 +31,12 @@ object HookCatalog {
         @JvmField val category: Category,
     )
 
-    private val HOOKS: MutableMap<String, Hook> = LinkedHashMap()
+    private val HOOKS: Map<String, Hook> = LinkedHashMap()
+    private val ORDER = ArrayList<String>()
 
     private fun add(hook: Hook) {
         HOOKS[hook.id] = hook
+        ORDER.add(hook.id)
     }
 
     init {
@@ -140,11 +141,11 @@ object HookCatalog {
     }
 
     @JvmStatic
-    fun all(): List<Hook> = ArrayList(HOOKS.values)
+    fun all(): List<Hook> = ORDER.mapNotNull { HOOKS[it] }
 
     @JvmStatic
     fun get(id: String): Hook? = HOOKS[id]
 
     @JvmStatic
-    fun allIds(): Array<String> = HOOKS.keys.toTypedArray()
+    fun allIds(): Array<String> = ORDER.toTypedArray()
 }
