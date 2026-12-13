@@ -10,7 +10,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pinghoust.ui.theme.PinGhostTheme
 
 /**
- * Единственная активити приложения. Тема и язык берутся из состояния,
+ * Единственная активити приложения: тема и язык берутся из состояния,
  * поэтому смена настроек перестраивает интерфейс сразу, без перезапуска.
  */
 class MainActivity : ComponentActivity() {
@@ -19,10 +19,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            val viewModel: MainViewModel = viewModel()
-            val state by viewModel.state.collectAsState()
+            val vm: MainViewModel = viewModel()
+            val state by vm.state.collectAsState()
             PinGhostTheme(variant = state.themeVariant, mode = state.themeMode) {
-                MainScreen(viewModel)
+                MainScreen(vm)
             }
         }
     }

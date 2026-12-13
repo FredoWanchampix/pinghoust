@@ -8,6 +8,7 @@ import java.lang.reflect.Method
  *
  * Одна hooker-реализация: если хук для текущего uid включён, подменяем
  * результат метода, иначе вызываем оригинал (chain.proceed()).
+ * Каждая установка записывает результат в HookStats.
  */
 object HookHelpers {
 
@@ -26,11 +27,29 @@ object HookHelpers {
     /** Ставит хук на все перегрузки метода с указанным именем. */
     @JvmStatic
     fun hookAll(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String) {
+        var hooked = 0
         try {
             for (target in clazz.declaredMethods) {
-                if (target.name == method) hookOne(xposed, clazz, target, mode, hookId)
+                if (target.name == method && hookOne(xposed, clazz, target, mode, hookId)) {
+                    hooked++
+                }
             }
-        } catch (ignored: Throwable) {
+            if (hooked > 0) {
+                HookStats.record(
+                    HookUtil.callerUid(), hookId, HookStats.Status.APPLIED,
+                    clazz.name + "#" + method + " x" + hooked,
+                )
+            } else {
+                HookStats.record(
+                    HookUtil.callerUid(), hookId, HookStats.Status.METHOD_NOT_FOUND,
+                    clazz.name + "#" + method,
+                )
+            }
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookUtil.callerUid(), hookId, HookStats.Status.HOOK_ERROR,
+                clazz.name + "#" + method + ": " + (t.message ?: t.javaClass.simpleName),
+            )
         }
     }
 
@@ -39,13 +58,34 @@ object HookHelpers {
     fun hook(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String, vararg params: Class<*>) {
         try {
             val target = clazz.getDeclaredMethod(method, *params)
-            hookOne(xposed, clazz, target, mode, hookId)
-        } catch (ignored: Throwable) {
+            if (hookOne(xposed, clazz, target, mode, hookId)) {
+                HookStats.record(HookUtil.callerUid(), hookId, HookStats.Status.APPLIED, clazz.name + "#" + method)
+            } else {
+                HookStats.record(HookUtil.callerUid(), hookId, HookStats.Status.HOOK_ERROR, clazz.name + "#" + method)
+            }
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookUtil.callerUid(), hookId, HookStats.Status.METHOD_NOT_FOUND,
+                clazz.name + "#" + method + ": " + (t.message ?: t.javaClass.simpleName),
+            )
         }
     }
 
-    private fun hookOne(xposed: XposedInterface, clazz: Class<*>, target: Method, mode: Mode, hookId: String) {
-        try {
+    /** Проверяет наличие класса, записывая результат, если его нет. */
+    @JvmStatic
+    fun loadClass(classLoader: ClassLoader, className: String, hookId: String): Class<*>? {
+        return try {
+            Class.forName(className, false, classLoader)
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookUtil.callerUid(), hookId, HookStats.Status.CLASS_NOT_FOUND, className,
+            )
+            null
+        }
+    }
+
+    private fun hookOne(xposed: XposedInterface, clazz: Class<*>, target: Method, mode: Mode, hookId: String): Boolean {
+        return try {
             target.isAccessible = true
             xposed.hook(target).intercept { chain ->
                 if (HookUtil.shouldBypass(hookId)) {
@@ -55,7 +95,13 @@ object HookHelpers {
                     chain.proceed()
                 }
             }
-        } catch (ignored: Throwable) {
+            true
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookUtil.callerUid(), hookId, HookStats.Status.HOOK_ERROR,
+                clazz.name + "#" + target.name + ": " + (t.message ?: t.javaClass.simpleName),
+            )
+            false
         }
     }
 

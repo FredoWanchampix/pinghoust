@@ -5,24 +5,29 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import com.pinghoust.hooks.HookStats
 
 /**
- * Отдаёт конфигурацию процессу system_server.
+ * Отдаёт конфигурацию и статистику хуков.
  *
- * Данные читаются из DataStore через синхронный мост (SettingsBridge):
- * провайдер вызывается из system_server через Binder, поэтому чтение
- * должно быть блокирующим.
+ * GET_CONFIG    -> список целей "<uid>:<hook1>,<hook2>"
+ * GET_HOOK_STATS -> строки "uid|hookId|STATUS|detail" из system_server
  */
 class ConfigProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != METHOD_GET_CONFIG) return null
         val ctx = context ?: return null
-        val bundle = Bundle()
-        bundle.putStringArray(BUNDLE_TARGETS, com.pinghoust.data.SettingsBridge.readBlocking(ctx))
-        return bundle
+        return when (method) {
+            METHOD_GET_CONFIG -> Bundle().apply {
+                putStringArray(BUNDLE_TARGETS, com.pinghoust.data.SettingsBridge.readBlocking(ctx))
+            }
+            METHOD_GET_HOOK_STATS -> Bundle().apply {
+                putStringArray(BUNDLE_STATS, HookStats.serialize())
+            }
+            else -> null
+        }
     }
 
     override fun query(
@@ -42,6 +47,8 @@ class ConfigProvider : ContentProvider() {
 
     private companion object {
         const val METHOD_GET_CONFIG = "GET_CONFIG"
+        const val METHOD_GET_HOOK_STATS = "GET_HOOK_STATS"
         const val BUNDLE_TARGETS = "targets"
+        const val BUNDLE_STATS = "stats"
     }
 }

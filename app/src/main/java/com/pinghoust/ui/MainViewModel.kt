@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pinghoust.HookCatalog
 import com.pinghoust.data.AppSettings
+import com.pinghoust.data.HookStatsReader
 import com.pinghoust.data.SettingsRepository
 import com.pinghoust.ui.theme.ThemeMode
 import com.pinghoust.ui.theme.ThemeVariant
@@ -28,6 +29,7 @@ data class MainUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: String = "",
     val snackbar: String? = null,
+    val stats: List<HookStatsReader.Row> = emptyList(),
 )
 
 /** ViewModel: единый источник состояния для Compose-интерфейса (UDF). */
@@ -36,10 +38,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = SettingsRepository(app)
     private val transient = MutableStateFlow(MainUiState())
     private val apps = MutableStateFlow<List<AppEntry>>(emptyList())
+    private val stats = MutableStateFlow<List<HookStatsReader.Row>>(emptyList())
 
     private var settings: AppSettings = AppSettings()
 
-    val state: StateFlow<MainUiState> = combine(repository.settings, transient, apps) { prefs, ui, appsList ->
+    val state: StateFlow<MainUiState> = combine(repository.settings, transient, apps, stats) { prefs, ui, appsList, statsList ->
         settings = prefs
         ui.copy(
             targets = prefs.targets.map { (uid, hooks) ->
@@ -55,6 +58,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             themeVariant = prefs.themeVariant,
             themeMode = prefs.themeMode,
             language = prefs.language,
+            stats = statsList,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
 
@@ -93,6 +97,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun editTarget(target: TargetState) {
         transient.value = transient.value.copy(editing = target)
+        loadStats()
     }
 
     fun closeEditor() {
@@ -152,6 +157,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repository.setLanguage(language)
             LocaleManager.apply(getApplication(), language)
+        }
+    }
+
+    /** Перечитывает статистику применения хуков из system_server. */
+    fun loadStats() {
+        viewModelScope.launch {
+            stats.value = HookStatsReader.read(getApplication())
         }
     }
 

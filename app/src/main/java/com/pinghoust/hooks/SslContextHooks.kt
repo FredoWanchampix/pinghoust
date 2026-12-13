@@ -16,6 +16,8 @@ import javax.net.ssl.X509TrustManager
  */
 object SslContextHooks {
 
+    private const val HOOK_ID = "ssl_context"
+
     /** TrustManager, принимающий любой сертификат. */
     val TRUST_ALL: X509TrustManager = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) = Unit
@@ -27,14 +29,17 @@ object SslContextHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        try {
-            val clazz = Class.forName("javax.net.ssl.SSLContext", false, cl)
+        val clazz = HookHelpers.loadClass(cl, "javax.net.ssl.SSLContext", HOOK_ID) ?: return
 
+        HookHelpers.hook(xposed, clazz, "getDefault", HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+        HookHelpers.hook(xposed, clazz, "setDefault", HookHelpers.Mode.RETURN_NULL, HOOK_ID, SSLContext::class.java)
+
+        try {
             val getDefault = clazz.getDeclaredMethod("getDefault")
             getDefault.isAccessible = true
             xposed.hook(getDefault).intercept { chain ->
-                if (HookUtil.shouldBypass("ssl_context")) {
-                    HookUtil.log("ssl_context", "SSLContext#getDefault")
+                if (HookUtil.shouldBypass(HOOK_ID)) {
+                    HookUtil.log(HOOK_ID, "SSLContext#getDefault")
                     val context = SSLContext.getInstance("TLS")
                     context.init(null, TRUST_ALL_ARRAY, null as SecureRandom?)
                     context
@@ -42,13 +47,12 @@ object SslContextHooks {
                     chain.proceed()
                 }
             }
-
-            val setDefault = clazz.getDeclaredMethod("setDefault", SSLContext::class.java)
-            setDefault.isAccessible = true
-            xposed.hook(setDefault).intercept { chain ->
-                if (HookUtil.shouldBypass("ssl_context")) null else chain.proceed()
-            }
-        } catch (ignored: Throwable) {
+            HookStats.record(HookUtil.callerUid(), HOOK_ID, HookStats.Status.APPLIED, "SSLContext#getDefault")
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookUtil.callerUid(), HOOK_ID, HookStats.Status.HOOK_ERROR,
+                "SSLContext#getDefault: " + (t.message ?: t.javaClass.simpleName),
+            )
         }
     }
 }
