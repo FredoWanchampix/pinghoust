@@ -148,6 +148,15 @@ fun MainScreen(viewModel: MainViewModel) {
     if (hookId != null) {
         HookInfoDialog(hook = HookCatalog.get(hookId), onDismiss = viewModel::hideHookInfo)
     }
+
+    if (state.showStats) {
+        HookStatsDialog(
+            rows = state.stats,
+            labels = appLabels(state.targets),
+            onRefresh = viewModel::loadStats,
+            onDismiss = viewModel::closeStats,
+        )
+    }
 }
 
 @Composable
@@ -251,9 +260,18 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
             }
         }
         item {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.actions_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = { viewModel.openStats() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.stats_open))
+            }
             Button(
                 onClick = { viewModel.clearTargets() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,

@@ -30,6 +30,7 @@ data class MainUiState(
     val language: String = "",
     val snackbar: String? = null,
     val stats: List<HookStatsReader.Row> = emptyList(),
+    val showStats: Boolean = false,
 )
 
 /** ViewModel: единый источник состояния для Compose-интерфейса (UDF). */
@@ -165,6 +166,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             stats.value = HookStatsReader.read(getApplication())
         }
+    }
+
+    fun openStats() {
+        loadStats()
+        transient.value = transient.value.copy(showStats = true)
+    }
+
+    fun closeStats() {
+        transient.value = transient.value.copy(showStats = false)
     }
 
     fun showHookInfo(id: String) {

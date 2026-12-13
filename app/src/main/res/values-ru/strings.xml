@@ -33,6 +33,12 @@
     <string name="clear_targets_done">Цели очищены: %1$d</string>
     <string name="clear_targets_none">Список целей уже пуст</string>
 
+    <string name="stats_title">Статистика хуков</string>
+    <string name="stats_open">Статистика хуков</string>
+    <string name="stats_refresh">Обновить</string>
+    <string name="stats_empty">Пока нет данных. Статистика собирается в system_server при срабатывании хуков, поэтому приложение-цель должно сделать сетевой вызов после включения хуков.</string>
+    <string name="stats_app_prefix">uid </string>
+
     <string name="appearance_title">Оформление</string>
     <string name="theme_title">Цветовая тема</string>
     <string name="language_title">Язык</string>

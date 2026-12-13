@@ -1,5 +1,6 @@
 package com.pinghoust.hooks
 
+import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -7,15 +8,19 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Записи двух видов:
  *  - GLOBAL (uid = -1): результат установки хука в системе (класс/метод найден
- *    или нет). Это одинаково для всех приложений;
+ *    или нет). Одинаково для всех приложений;
  *  - PER-UID (uid приложения): хук реально сработал на вызове этого приложения.
  *
- * Данные отдаются в интерфейс через ContentProvider модуля (GET_HOOK_STATS).
+ * Куда попадают данные:
+ *  - logcat (тег PinGhost) сразу при записи: читаемо из другого процесса;
+ *  - ContentProvider модуля (метод GET_HOOK_STATS): интерфейс.
  */
 object HookStats {
 
     /** Глобальный uid для записей об установке хука. */
     const val GLOBAL_UID = -1
+
+    private const val TAG = "PinGhost"
 
     /** Статус одного хука. */
     enum class Status(val label: String) {
@@ -28,7 +33,7 @@ object HookStats {
     class Entry(val hookId: String, val status: Status, val detail: String)
 
     /** uid -> (hookId -> последняя запись). */
-    private val STATS: MutableMap<Int, MutableMap<String, Entry>> = ConcurrentHashMap()
+    private val STATS = ConcurrentHashMap<Int, ConcurrentHashMap<String, Entry>>()
 
     private const val MAX_DETAIL = 120
 
@@ -45,6 +50,7 @@ object HookStats {
             return
         }
         map[hookId] = Entry(hookId, status, short)
+        Log.i(TAG, "STATS uid=$uid hook=$hookId status=${status.name} $short")
     }
 
     /** Отмечает, что хук сработал для конкретного приложения. */

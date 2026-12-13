@@ -8,10 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Чтение статистики хуков из system_server через ContentProvider модуля.
+ * Чтение статистики хуков из system_server.
  *
- * Provider живёт в процессе модуля и отдаёт данные, собранные хуками
- * в system_server (HookStats). Здесь мы только читаем их для интерфейса.
+ * Основной источник: logcat (тег PinGhost, строки "STATS ..."), потому что
+ * HookStats живёт в процессе system_server, а провайдер модуля отвечает из
+ * процесса приложения и его память не видит. Если провайдер всё же отдаст
+ * данные (например, при встроенном режиме), они тоже учитываются.
  */
 object HookStatsReader {
 
@@ -26,21 +28,61 @@ object HookStatsReader {
     )
 
     suspend fun read(context: Context): List<Row> = withContext(Dispatchers.IO) {
-        try {
+        val rows = LinkedHashMap<String, Row>()
+        for (r in readFromProvider(context)) rows[r.uid.toString() + ":" + r.hookId] = r
+        for (r in readFromLogcat()) rows[r.uid.toString() + ":" + r.hookId] = r
+        rows.values.sortedWith(compareBy({ it.uid }, { it.hookId }))
+    }
+
+    private fun readFromProvider(context: Context): List<Row> {
+        return try {
             val bundle: Bundle = context.contentResolver.call(
                 Uri.parse("content://$AUTHORITY"), METHOD_GET_HOOK_STATS, null, null,
-            ) ?: return@withContext emptyList()
-            val lines = bundle.getStringArray("stats") ?: return@withContext emptyList()
-            lines.mapNotNull { line ->
-                val parts = line.split("|", limit = 4)
-                if (parts.size < 4) return@mapNotNull null
-                val uid = parts[0].toIntOrNull() ?: return@mapNotNull null
-                val status = runCatching { HookStats.Status.valueOf(parts[2]) }.getOrNull()
-                    ?: return@mapNotNull null
-                Row(uid, parts[1], status, parts[3])
-            }
+            ) ?: return emptyList()
+            val lines = bundle.getStringArray("stats") ?: return emptyList()
+            lines.mapNotNull(::parseLine)
         } catch (_: Throwable) {
             emptyList()
         }
+    }
+
+    /** Читает строки "STATS uid=... hook=... status=... <detail>" из logcat. */
+    private fun readFromLogcat(): List<Row> {
+        return try {
+            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "PinGhost:I"))
+            val text = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            text.lineSequence()
+                .mapNotNull { line ->
+                    val body = line.substringAfter("PinGhost", "").trim().removePrefix(":").trim()
+                    if (!body.startsWith("STATS ")) return@mapNotNull null
+                    parseStats(body.removePrefix("STATS "))
+                }
+                .toList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** "uid=10306 hook=trust_manager status=APPLIED детали" */
+    private fun parseStats(body: String): Row? {
+        val tokens = body.split(" ")
+        val uid = tokens.firstOrNull { it.startsWith("uid=") }?.removePrefix("uid=")?.toIntOrNull()
+            ?: return null
+        val hook = tokens.firstOrNull { it.startsWith("hook=") }?.removePrefix("hook=")
+            ?: return null
+        val status = tokens.firstOrNull { it.startsWith("status=") }?.removePrefix("status=")
+            ?.let { runCatching { HookStats.Status.valueOf(it) }.getOrNull() }
+            ?: return null
+        val detail = tokens.dropWhile { !it.startsWith("status=") }.drop(1).joinToString(" ")
+        return Row(uid, hook, status, detail)
+    }
+
+    private fun parseLine(line: String): Row? {
+        val parts = line.split("|", limit = 4)
+        if (parts.size < 4) return null
+        val uid = parts[0].toIntOrNull() ?: return null
+        val status = runCatching { HookStats.Status.valueOf(parts[2]) }.getOrNull() ?: return null
+        return Row(uid, parts[1], status, parts[3])
     }
 }

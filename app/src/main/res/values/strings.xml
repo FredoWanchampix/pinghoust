@@ -33,6 +33,12 @@
     <string name="clear_targets_done">Cleared targets: %1$d</string>
     <string name="clear_targets_none">Target list is already empty</string>
 
+    <string name="stats_title">Hook statistics</string>
+    <string name="stats_open">Hook statistics</string>
+    <string name="stats_refresh">Refresh</string>
+    <string name="stats_empty">No data yet. Statistics are collected in system_server when hooks fire, so the target app must make a network call after its hooks are enabled.</string>
+    <string name="stats_app_prefix">uid </string>
+
     <string name="appearance_title">Appearance</string>
     <string name="theme_title">Theme</string>
     <string name="language_title">Language</string>
