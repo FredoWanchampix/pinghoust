@@ -126,13 +126,24 @@ fun AppStatsDialog(
     )
 }
 
-/** Строка метода: класс#метод, источник, статус, причина. */
+/** Строка метода: короткое имя, источник, статус, причина. */
 @Composable
 private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(row.member, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    shortMember(row.member),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    fullMember(row.member),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(row.status.label, style = MaterialTheme.typography.labelMedium, color = statusColor(row.status))
         }
         Text(
@@ -143,6 +154,17 @@ private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
         )
     }
 }
+
+/** "com.x.Y#m" -> "Y.m" для компактного показа. */
+private fun shortMember(member: String): String {
+    val hash = member.indexOf('#')
+    if (hash < 0) return member.substringAfterLast('.')
+    val cls = member.substring(0, hash).substringAfterLast('.')
+    return cls + "." + member.substring(hash + 1)
+}
+
+/** Полное имя класса (без пакета метода). */
+private fun fullMember(member: String): String = member
 
 /** Время и число событий: для системы это установка, для приложения вызовы. */
 @Composable
