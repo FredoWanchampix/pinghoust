@@ -3,18 +3,13 @@ package com.pinghoust.ui;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import androidx.appcompat.app.AppCompatDelegate;
-import androidx.core.os.LocaleListCompat;
-
 import com.pinghoust.R;
-
-import java.util.Locale;
 
 /**
  * Выбор темы оформления и языка.
  *
- * Темы: Material 3 Expressive с динамическими цветами (Android 12+),
- * синяя, зелёная и фиолетовая. Язык: русский или английский.
+ * Тема применяется к текущей активити без перезапуска приложения:
+ * MainActivity вызывает applyTheme() заново после изменения.
  */
 public final class ThemeManager {
 
@@ -39,17 +34,23 @@ public final class ThemeManager {
         prefs(context).edit().putString(KEY_THEME, key).apply();
     }
 
+    /** Язык, выбранный пользователем; по умолчанию - язык системы. */
     public static String language(Context context) {
-        return prefs(context).getString(KEY_LANG, "ru");
+        String stored = prefs(context).getString(KEY_LANG, null);
+        if (stored != null) {
+            return stored;
+        }
+        return java.util.Locale.getDefault().getLanguage();
     }
 
+    /**
+     * Меняет язык. Locale меняется для текущего процесса сразу,
+     * активити перестраивается локально (recreate), а не через перезапуск приложения.
+     */
     public static void setLanguage(Context context, String lang) {
         prefs(context).edit().putString(KEY_LANG, lang).apply();
-        AppCompatDelegate.setApplicationLocales(
-                LocaleListCompat.forLanguageTags("en".equals(lang) ? "en" : "ru"));
     }
 
-    /** Стиль темы для createConfigurationContext/applyTheme. */
     public static int themeRes(Context context) {
         switch (themeKey(context)) {
             case "blue":
@@ -64,7 +65,6 @@ public final class ThemeManager {
         }
     }
 
-    /** Применяет сохранённую тему к активити. */
     public static void applyTheme(android.app.Activity activity) {
         activity.setTheme(themeRes(activity));
     }

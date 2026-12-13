@@ -1,9 +1,8 @@
 package com.pinghoust.ui;
 
-import android.content.Intent;
-import android.net.Uri;
+import android.content.Context;
+import android.content.res.Configuration;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,6 +16,8 @@ import androidx.fragment.app.Fragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.pinghoust.HookCatalog;
 import com.pinghoust.R;
+
+import java.util.Locale;
 
 /** Вкладка «Настройки»: состояние модуля, оформление, действия, описание и инструкция. */
 public final class SettingsFragment extends Fragment {
@@ -53,15 +54,16 @@ public final class SettingsFragment extends Fragment {
         view.findViewById(R.id.row_language).setOnClickListener(v -> pickLanguage());
         view.findViewById(R.id.row_hooks).setOnClickListener(v -> showHookList());
 
-        setText(R.id.theme_value, ThemeManager.themeLabel(requireContext(), ThemeManager.themeKey(requireContext())));
+        setText(R.id.theme_value,
+                ThemeManager.themeLabel(requireContext(), ThemeManager.themeKey(requireContext())));
+        String lang = ThemeManager.language(requireContext());
         setText(R.id.language_value,
-                "en".equals(ThemeManager.language(requireContext()))
-                        ? getString(R.string.language_en)
-                        : getString(R.string.language_ru));
+                "en".equals(lang) ? getString(R.string.language_en) : getString(R.string.language_ru));
     }
 
     private void refreshStatus() {
-        setText(R.id.status_module, isModuleActive() ? "активен" : "не активен");
+        setText(R.id.status_module,
+                isModuleActive() ? getString(R.string.module_active) : getString(R.string.module_inactive));
         setText(R.id.status_scope, getString(R.string.scope_value));
         setText(R.id.status_targets, String.valueOf(TargetsRepository.readTargets(requireContext()).size()));
         setText(R.id.status_hooks, String.valueOf(HookCatalog.all().size()));
@@ -83,7 +85,10 @@ public final class SettingsFragment extends Fragment {
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     ThemeManager.setThemeKey(requireContext(), keys[which]);
                     dialog.dismiss();
-                    Toast.makeText(requireContext(), R.string.restart_needed, Toast.LENGTH_SHORT).show();
+                    // Тема перестраивается сразу, без перезапуска приложения и без сброса вкладки.
+                    if (getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).recreateKeepTab();
+                    }
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
@@ -99,7 +104,16 @@ public final class SettingsFragment extends Fragment {
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     ThemeManager.setLanguage(requireContext(), tags[which]);
                     dialog.dismiss();
-                    requireActivity().recreate();
+                    // Locale текущего процесса, затем локальная перестройка активити.
+                    Locale locale = new Locale(tags[which]);
+                    Locale.setDefault(locale);
+                    Configuration config = new Configuration(getResources().getConfiguration());
+                    config.setLocale(locale);
+                    requireContext().getResources().updateConfiguration(config,
+                            requireContext().getResources().getDisplayMetrics());
+                    if (getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).recreateKeepTab();
+                    }
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
@@ -124,10 +138,6 @@ public final class SettingsFragment extends Fragment {
         }
     }
 
-    /**
-     * Активен ли модуль в LSPosed. В интерфейсном процессе значение всегда false:
-     * настоящая проверка делается хуком в системе (см. HookUtil/ModuleMain).
-     */
     private boolean isModuleActive() {
         return getActivity() != null
                 && getActivity().getIntent() != null

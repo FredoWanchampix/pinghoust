@@ -24,6 +24,8 @@
     <string name="status_targets">Target apps</string>
     <string name="status_hooks">Hooks available</string>
     <string name="scope_value">System Framework</string>
+    <string name="module_active">active</string>
+    <string name="module_inactive">not active</string>
     <string name="actions_title">Actions</string>
     <string name="clear_targets">Clear all targets</string>
     <string name="clear_targets_done">Cleared targets: %1$d</string>
@@ -38,7 +40,6 @@
     <string name="theme_purple">Purple</string>
     <string name="language_ru">Русский</string>
     <string name="language_en">English</string>
-    <string name="restart_needed">The change applies after the app restarts</string>
 
     <string name="about_title">About</string>
     <string name="about_text">PinGhost disables SSL certificate verification for selected apps via hooks in system_server. The certificate is not forged or added to the system store: verification simply does not run.</string>
