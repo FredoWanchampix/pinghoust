@@ -171,7 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadStats() {
         viewModelScope.launch {
             val context = getApplication<Application>()
-            stats.value = HookStatsReader.withTargets(HookStatsReader.read(context), state.value.targets)
+            stats.value = HookStatsReader.read(context)
             val moduleState = HookStatsReader.moduleState(context)
             transient.value = transient.value.copy(moduleActive = moduleState.active)
         }

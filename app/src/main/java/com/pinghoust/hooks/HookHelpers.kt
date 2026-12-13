@@ -2,14 +2,14 @@ package com.pinghoust.hooks
 
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 /**
  * Установка хуков через libxposed API 102.
  *
  * Хук ставится безусловно, решение «вмешиваться или нет» принимается при каждом
  * вызове по Binder.getCallingUid() (см. HookUtil.shouldBypass). Все исходы
- * записываются в HookStats: успех, нейтральные (класс/метод отсутствует,
- * хук не срабатывал) и ошибки.
+ * записываются в HookStats ПО КАЖДОМУ МЕТОДУ: категория (hookId) -> класс#метод.
  */
 object HookHelpers {
 
@@ -25,38 +25,26 @@ object HookHelpers {
         RETURN_THIS,
     }
 
-    /** Ставит хук на все конкретные (не abstract) перегрузки метода. */
+    /**
+     * Ставит хук на все конкретные (не abstract) перегрузки метода
+     * и записывает результат по каждой перегрузке.
+     */
     @JvmStatic
     fun hookAll(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String) {
-        var hooked = 0
-        var skippedAbstract = 0
         try {
             for (target in clazz.declaredMethods) {
                 if (target.name != method) continue
-                if (java.lang.reflect.Modifier.isAbstract(target.modifiers)) {
-                    // libxposed не может хукать abstract-методы: пропускаем без ошибки.
-                    skippedAbstract++
+                if (Modifier.isAbstract(target.modifiers)) {
+                    // libxposed не может хукать abstract-методы: это не ошибка,
+                    // метод живёт в конкретной реализации.
                     continue
                 }
-                if (hookOne(xposed, clazz, target, mode, hookId)) {
-                    hooked++
-                }
-            }
-            if (hooked > 0) {
-                HookStats.record(
-                    HookStats.GLOBAL_UID, hookId, HookStats.Status.APPLIED,
-                    clazz.name + "#" + method + " x" + hooked,
-                )
-            } else if (skippedAbstract == 0) {
-                HookStats.record(
-                    HookStats.GLOBAL_UID, hookId, HookStats.Status.METHOD_NOT_FOUND,
-                    clazz.name + "#" + method,
-                )
+                hookOne(xposed, clazz, target, mode, hookId)
             }
         } catch (t: Throwable) {
             HookStats.record(
-                HookStats.GLOBAL_UID, hookId, HookStats.Status.HOOK_ERROR,
-                clazz.name + "#" + method + ": " + (t.message ?: t.javaClass.simpleName),
+                HookStats.GLOBAL_UID, hookId, member(clazz, method), HookStats.Status.HOOK_ERROR,
+                t.message ?: t.javaClass.simpleName,
             )
         }
     }
@@ -66,15 +54,11 @@ object HookHelpers {
     fun hook(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String, vararg params: Class<*>) {
         try {
             val target = clazz.getDeclaredMethod(method, *params)
-            if (hookOne(xposed, clazz, target, mode, hookId)) {
-                HookStats.record(HookStats.GLOBAL_UID, hookId, HookStats.Status.APPLIED, clazz.name + "#" + method)
-            } else {
-                HookStats.record(HookStats.GLOBAL_UID, hookId, HookStats.Status.HOOK_ERROR, clazz.name + "#" + method)
-            }
+            hookOne(xposed, clazz, target, mode, hookId)
         } catch (t: Throwable) {
             HookStats.record(
-                HookStats.GLOBAL_UID, hookId, HookStats.Status.METHOD_NOT_FOUND,
-                clazz.name + "#" + method + ": " + (t.message ?: t.javaClass.simpleName),
+                HookStats.GLOBAL_UID, hookId, member(clazz, method), HookStats.Status.METHOD_NOT_FOUND,
+                t.message ?: t.javaClass.simpleName,
             )
         }
     }
@@ -85,34 +69,36 @@ object HookHelpers {
         return try {
             Class.forName(className, false, classLoader)
         } catch (t: Throwable) {
-            HookStats.record(HookStats.GLOBAL_UID, hookId, HookStats.Status.CLASS_NOT_FOUND, className)
+            HookStats.record(HookStats.GLOBAL_UID, hookId, className, HookStats.Status.CLASS_NOT_FOUND, "")
             null
         }
     }
 
+    /** "Класс#метод" для статистики. */
+    @JvmStatic
+    fun member(clazz: Class<*>, method: String): String = clazz.name + "#" + method
+
     private fun hookOne(xposed: XposedInterface, clazz: Class<*>, target: Method, mode: Mode, hookId: String): Boolean {
+        val member = clazz.name + "#" + target.name
         return try {
             target.isAccessible = true
             xposed.hook(target).intercept { chain ->
                 val uid = HookUtil.callerUid()
                 if (HookUtil.shouldBypass(hookId)) {
-                    HookUtil.log(hookId, clazz.name + "#" + target.name)
-                    HookStats.markApplied(uid, hookId, clazz.name + "#" + target.name)
+                    HookUtil.log(hookId, member)
+                    HookStats.markApplied(uid, hookId, member, "")
                     replace(mode, chain.thisObject, target.returnType)
                 } else {
-                    // вызов перехвачен, но приложение не входит в цели - нейтральный статус
-                    HookStats.record(
-                        uid, hookId, HookStats.Status.SKIPPED,
-                        clazz.name + "#" + target.name + " uid=" + uid,
-                    )
+                    HookStats.record(uid, hookId, member, HookStats.Status.SKIPPED, "uid=" + uid)
                     chain.proceed()
                 }
             }
+            HookStats.record(HookStats.GLOBAL_UID, hookId, member, HookStats.Status.APPLIED, "")
             true
         } catch (t: Throwable) {
             HookStats.record(
-                HookStats.GLOBAL_UID, hookId, HookStats.Status.HOOK_ERROR,
-                clazz.name + "#" + target.name + ": " + (t.message ?: t.javaClass.simpleName),
+                HookStats.GLOBAL_UID, hookId, member, HookStats.Status.HOOK_ERROR,
+                t.message ?: t.javaClass.simpleName,
             )
             false
         }

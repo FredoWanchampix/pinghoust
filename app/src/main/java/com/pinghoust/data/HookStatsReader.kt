@@ -7,24 +7,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Чтение данных, которые system_server передаёт через ContentProvider модуля.
+ * Чтение статистики хуков, которую system_server публикует через ContentProvider.
  *
- * Основной источник - провайдер: system_server публикует туда статистику
- * хуков и состояние модуля. Logcat недоступен обычному приложению на Android 11+.
+ * Запись ведётся по каждому методу: категория хука (hookId), класс#метод,
+ * статус, время и число вызовов. Приложение-владелец в статистике показывается
+ * по uid (uid -1 = глобальные записи об установке хуков в системе).
  */
 object HookStatsReader {
 
     private const val AUTHORITY = "com.pinghoust.config"
 
-    /** Одна запись статистики: какой хук, для какого uid, как сработал. */
+    /** Одна запись: категория, метод, статус, время, счётчик. */
     data class Row(
         val uid: Int,
         val hookId: String,
+        val member: String,
         val status: HookStats.Status,
         val detail: String,
         val updatedAt: Long = 0L,
-        val count: Int = 1,
+        val count: Int = 0,
     )
+
+    /** Все методы одной категории для одного uid. */
+    data class CategoryGroup(
+        val uid: Int,
+        val hookId: String,
+        val rows: List<Row>,
+    ) {
+        val applied: Int get() = rows.count { it.status.severity == HookStats.Severity.SUCCESS }
+        val neutral: Int get() = rows.count { it.status.severity == HookStats.Severity.NEUTRAL }
+        val errors: Int get() = rows.count { it.status.severity == HookStats.Severity.ERROR }
+    }
 
     /** Состояние модуля в system_server. */
     data class ModuleState(
@@ -44,54 +57,26 @@ object HookStatsReader {
     )
 
     /**
-     * Дополняет статистику целями, по которым ещё нет записей: каждому
-     * выбранному приложению и каждому его хуку даётся запись «не срабатывал».
-     * Так в экране видно и то, что ни разу не вызывалось.
+     * Группировка по uid и категории: каждая категория раскрывается в список методов.
+     * Порядок: сначала приложения (по uid), в конце глобальные записи системы.
      */
-    fun withTargets(rows: List<Row>, targets: List<com.pinghoust.ui.TargetState>): List<Row> {
-        val result = ArrayList(rows)
-        for (target in targets) {
-            for (hookId in target.enabledHooks) {
-                if (rows.none { it.uid == target.uid && it.hookId == hookId }) {
-                    // Заглушка: реального вызова не было, поэтому count = 0 и нет времени.
-                    result.add(
-                        Row(
-                            uid = target.uid,
-                            hookId = hookId,
-                            status = HookStats.Status.NOT_TRIGGERED,
-                            detail = target.packageName,
-                            updatedAt = 0L,
-                            count = 0,
-                        )
-                    )
-                }
-            }
-        }
-        return result.sortedWith(
-            compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId })
-        )
-    }
-
-    /** Группировка записей по приложению (uid) в порядке серьёзности. */
-    fun groupByApp(rows: List<Row>): List<Pair<Int, List<Row>>> =
-        rows.groupBy { it.uid }
-            .map { (uid, list) ->
-                uid to list.sortedWith(compareBy({ it.status.severity.ordinal }, { it.hookId }))
-            }
+    fun groupCategories(rows: List<Row>): List<CategoryGroup> =
+        rows.groupBy { it.uid to it.hookId }
+            .map { (key, list) -> CategoryGroup(key.first, key.second, list.sortedBy { it.member }) }
             .sortedWith(
                 compareBy(
-                    { pair -> pair.first == HookStats.GLOBAL_UID },
-                    { pair -> pair.second.minOf { it.status.severity.ordinal } },
-                    { pair -> pair.first },
+                    { it.uid == HookStats.GLOBAL_UID },
+                    { -it.errors },
+                    { it.uid },
+                    { it.hookId },
                 )
             )
 
     /**
      * Состояние модуля.
      *
-     * Проверять живость pid через /proc нельзя: Android скрывает процессы чужих
-     * uid (hidepid). Активным считаем модуль, если system_server вообще
-     * опубликовал состояние (значит, загрузился и отработал onSystemServerStarting).
+     * Живость pid через /proc проверить нельзя: Android скрывает процессы чужих
+     * uid. Активным считаем модуль, если system_server опубликовал состояние.
      */
     suspend fun moduleState(context: Context): ModuleState = withContext(Dispatchers.IO) {
         try {
@@ -119,27 +104,33 @@ object HookStatsReader {
             ) ?: return@withContext emptyList()
             val lines = bundle.getStringArray("stats") ?: return@withContext emptyList()
             lines.mapNotNull(::parseLine)
-                .sortedWith(
-                    compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId })
-                )
+                .sortedWith(compareBy({ it.uid }, { it.hookId }, { it.member }))
         } catch (_: Throwable) {
             emptyList()
         }
     }
 
     /**
-     * Строка "uid|hookId|STATUS|updatedAt|count|detail" (старый формат без времени тоже принимается).
+     * Формат: "uid|hookId|STATUS|updatedAt|count|member|detail".
+     * Старый формат (без member) тоже принимается: member = detail.
      */
     private fun parseLine(line: String): Row? {
-        val parts = line.split("|", limit = 6)
+        val parts = line.split("|")
         if (parts.size < 4) return null
         val uid = parts[0].toIntOrNull() ?: return null
         val status = runCatching { HookStats.Status.valueOf(parts[2]) }.getOrNull() ?: return null
-        if (parts.size >= 6) {
-            val updatedAt = parts[3].toLongOrNull() ?: 0L
-            val count = parts[4].toIntOrNull() ?: 1
-            return Row(uid, parts[1], status, parts[5], updatedAt, count)
+        return if (parts.size >= 7) {
+            Row(
+                uid = uid,
+                hookId = parts[1],
+                member = parts[5],
+                status = status,
+                detail = parts[6],
+                updatedAt = parts[3].toLongOrNull() ?: 0L,
+                count = parts[4].toIntOrNull() ?: 0,
+            )
+        } else {
+            Row(uid, parts[1], parts.getOrElse(3) { "" }, status, parts.getOrElse(3) { "" })
         }
-        return Row(uid, parts[1], status, parts[3])
     }
 }

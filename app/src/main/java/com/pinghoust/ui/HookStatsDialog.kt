@@ -43,9 +43,11 @@ import java.util.Locale
 /**
  * Экран статистики хуков.
  *
- * Сгруппирован по приложениям: каждое приложение раскрывается и показывает,
- * какие хуки на нём сработали, какие нет и почему, со временем и числом
- * срабатываний. Глобальная группа (uid -1) - установка хуков в системе.
+ * Показывает категории, которые реально установились: например
+ * "trust_manager (6 методов)", "apache_http (4 метода)". Каждая категория
+ * раскрывается и показывает по каждому методу, применился он или нет,
+ * с временем и числом вызовов. Глобальные записи (uid -1) это установка хуков
+ * в системе, записи с uid приложения - перехват вызовов от его имени.
  */
 @Composable
 fun HookStatsDialog(
@@ -55,9 +57,8 @@ fun HookStatsDialog(
     onDismiss: () -> Unit,
 ) {
     val summary = HookStatsReader.summarize(rows)
-    // каждая запись (хук) раскрывается отдельно
     var expanded by remember(rows) { mutableStateOf(emptySet<String>()) }
-    val groups = HookStatsReader.groupByApp(rows)
+    val groups = HookStatsReader.groupCategories(rows)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -83,28 +84,9 @@ fun HookStatsDialog(
                     Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodyMedium)
                 } else {
                     LazyColumn(Modifier.heightIn(max = 470.dp)) {
-                        for ((uid, list) in groups) {
-                            item(key = "header-" + uid) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        appTitle(uid, labels),
-                                        Modifier.weight(1f),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        groupSummary(list),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            items(list, key = { uid.toString() + ":" + it.hookId }) { row ->
-                                val key = row.uid.toString() + ":" + row.hookId
+                        for (group in groups) {
+                            item(key = "g-" + group.uid + "-" + group.hookId) {
+                                val key = group.uid.toString() + ":" + group.hookId
                                 val isOpen = key in expanded
                                 Card(
                                     Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -116,22 +98,26 @@ fun HookStatsDialog(
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clickable {
-                                                    expanded = if (isOpen) expanded - key else expanded + key
-                                                }
+                                                .clickable { expanded = if (isOpen) expanded - key else expanded + key }
                                                 .padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    group.hookId + " (" + group.rows.size + " метода)",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Text(
+                                                    appTitle(group.uid, labels),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                             Text(
-                                                row.hookId,
-                                                Modifier.weight(1f),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                row.status.label,
+                                                "${group.applied} / ${group.neutral} / ${group.errors}",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = statusColor(row.status),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                             Icon(
                                                 if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -140,21 +126,35 @@ fun HookStatsDialog(
                                             )
                                         }
                                         AnimatedVisibility(visible = isOpen) {
-                                            Column(
-                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                if (row.detail.isNotBlank()) {
-                                                    Text(
-                                                        row.detail,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                            Column {
+                                                for (row in group.rows) {
+                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                    Row(
+                                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Column(Modifier.weight(1f)) {
+                                                            Text(row.member, style = MaterialTheme.typography.bodySmall)
+                                                            if (row.detail.isNotBlank()) {
+                                                                Text(
+                                                                    row.detail,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                            }
+                                                            Text(
+                                                                metaLine(row),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                        Text(
+                                                            row.status.label,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = statusColor(row.status),
+                                                        )
+                                                    }
                                                 }
-                                                Text(
-                                                    metaLine(row),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
                                             }
                                         }
                                     }
@@ -171,7 +171,7 @@ fun HookStatsDialog(
     )
 }
 
-/** Заголовок группы: имя приложения или «Установка хуков в системе». */
+/** Заголовок источника: приложение или «Установка хуков в системе». */
 @Composable
 private fun appTitle(uid: Int, labels: Map<Int, String>): String =
     if (uid == HookStats.GLOBAL_UID) {
@@ -180,14 +180,7 @@ private fun appTitle(uid: Int, labels: Map<Int, String>): String =
         labels[uid] ?: (stringResource(R.string.stats_app_prefix) + uid)
     }
 
-/** «успешно N · нейтрально M · ошибки K» для группы. */
-@Composable
-private fun groupSummary(list: List<HookStatsReader.Row>): String {
-    val s = HookStatsReader.summarize(list)
-    return "${s.applied} / ${s.neutral} / ${s.errors}"
-}
-
-/** Время и число срабатываний. */
+/** Время и число срабатываний; для записей без вызова - «вызовов не было». */
 @Composable
 private fun metaLine(row: HookStatsReader.Row): String {
     if (row.updatedAt <= 0) {
