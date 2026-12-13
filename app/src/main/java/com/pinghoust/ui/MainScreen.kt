@@ -318,24 +318,42 @@ private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
             selected = state.themeMode == ThemeMode.LIGHT,
             onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+            colors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.primary,
+                activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
             label = { Text(stringResource(R.string.theme_light)) },
         )
         SegmentedButton(
             selected = state.themeMode == ThemeMode.SYSTEM,
             onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+            colors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.primary,
+                activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
             label = { Text(stringResource(R.string.theme_system)) },
         )
         SegmentedButton(
             selected = state.themeMode == ThemeMode.DARK,
             onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
             shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            colors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.primary,
+                activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
             label = { Text(stringResource(R.string.theme_dark)) },
         )
     }
 }
 
-/** Чип темы: выбранный - заливка secondaryContainer, иначе контур. */
+/** Чип темы: выбранный - заливка primary, остальные - заметный контур на поверхности. */
 @Composable
 private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
@@ -343,16 +361,16 @@ private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         label = { Text(label) },
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            containerColor = MaterialTheme.colorScheme.surface,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            labelColor = MaterialTheme.colorScheme.onSurface,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
             borderColor = MaterialTheme.colorScheme.outline,
-            selectedBorderColor = MaterialTheme.colorScheme.secondary,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
         ),
     )
 }
