@@ -20,12 +20,12 @@ import io.github.libxposed.api.XposedModuleInterface
 class ModuleMain : XposedModule() {
 
     override fun onSystemServerStarting(@NonNull param: XposedModuleInterface.SystemServerStartingParam) {
-        log(Log.INFO, TAG, "system_server starting, installing hooks")
+        Log.i(TAG, "ENTRY onSystemServerStarting pid=" + android.os.Process.myPid())
         try {
             HookInstaller.install(this, param.classLoader)
-            log(Log.INFO, TAG, "hooks installed")
+            Log.i(TAG, "hooks installed")
         } catch (t: Throwable) {
-            log(Log.ERROR, TAG, "install failed", t)
+            Log.e(TAG, "install failed", t)
         }
     }
 
@@ -34,33 +34,34 @@ class ModuleMain : XposedModule() {
         if (!param.isFirstPackage) return
         // Запасной путь: часть версий фреймворка вызывает onPackageLoaded вместо onSystemServerStarting.
         if (param.packageName != "android") return
+        Log.i(TAG, "ENTRY onPackageLoaded pid=" + android.os.Process.myPid())
         try {
             HookInstaller.install(this, param.defaultClassLoader)
         } catch (t: Throwable) {
-            log(Log.ERROR, TAG, "install failed", t)
+            Log.e(TAG, "install failed", t)
         }
     }
 
     /**
      * Разрешает hot reload: LSPosed выгрузит старые хуки и загрузит новый код
-     * без перезагрузки. Состояние (файл статистики) передаём через saved state.
+     * без перезагрузки.
      */
     override fun onHotReloading(@NonNull param: XposedModuleInterface.HotReloadingParam): Boolean {
-        log(Log.INFO, TAG, "hot reloading")
+        Log.i(TAG, "ENTRY onHotReloading")
         HookInstaller.reset()
         return true
     }
 
     override fun onHotReloaded(@NonNull param: XposedModuleInterface.HotReloadedParam) {
-        log(Log.INFO, TAG, "hot reloaded, reinstalling hooks")
+        Log.i(TAG, "ENTRY onHotReloaded")
         for (handle in param.oldHookHandles) {
             runCatching { handle.unhook() }
         }
         try {
             HookInstaller.install(this, javaClass.classLoader)
-            log(Log.INFO, TAG, "hooks reinstalled after reload")
+            Log.i(TAG, "hooks reinstalled after reload")
         } catch (t: Throwable) {
-            log(Log.ERROR, TAG, "reinstall failed", t)
+            Log.e(TAG, "reinstall failed", t)
         }
     }
 

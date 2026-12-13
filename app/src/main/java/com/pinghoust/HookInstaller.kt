@@ -21,6 +21,7 @@ import io.github.libxposed.api.XposedInterface
 object HookInstaller {
 
     private const val TAG = "PinGhost"
+    private const val PROVIDER = "content://com.pinghoust.config"
 
     @Volatile
     private var installed = false
@@ -36,12 +37,9 @@ object HookInstaller {
     fun install(xposed: XposedInterface, classLoader: ClassLoader) {
         if (installed) return
         installed = true
+        Log.i(TAG, "install start, pid=" + android.os.Process.myPid())
 
-        // HookStats публикует записи через провайдер модуля: system_server
-        // обращается к нему по Binder, без доступа к каталогу приложения.
         HookStats.publisher = { lines -> publishStats(lines) }
-
-        // Сообщаем интерфейсу, что модуль действительно загружен в system_server.
         publishState()
 
         TrustManagerHooks.install(xposed, classLoader)
@@ -58,7 +56,6 @@ object HookInstaller {
         Log.i(TAG, "all hook groups processed")
     }
 
-    /** Отправляет строки статистики провайдеру модуля. */
     private fun publishStats(lines: Array<String>) {
         callProvider("PUT_HOOK_STATS") { bundle -> bundle.putStringArray("stats", lines) }
     }
@@ -66,9 +63,7 @@ object HookInstaller {
     /** Сообщает провайдеру версию и pid загруженного модуля. */
     private fun publishState() {
         val version = try {
-            val info = systemContext()?.packageManager
-                ?.getPackageInfo("com.pinghoust", 0)
-            info?.versionName ?: "?"
+            systemContext()?.packageManager?.getPackageInfo("com.pinghoust", 0)?.versionName ?: "?"
         } catch (t: Throwable) {
             "?"
         }
@@ -78,23 +73,30 @@ object HookInstaller {
 
     private fun systemContext(): android.content.Context? = try {
         val activityThreadClass = Class.forName("android.app.ActivityThread")
-        val thread = activityThreadClass.getMethod("currentActivityThread").invoke(null) ?: return null
-        activityThreadClass.getMethod("getSystemContext").invoke(thread) as android.content.Context?
+        val thread = activityThreadClass.getMethod("currentActivityThread").invoke(null)
+        if (thread == null) null
+        else activityThreadClass.getMethod("getSystemContext").invoke(thread) as android.content.Context?
     } catch (t: Throwable) {
+        Log.w(TAG, "systemContext failed: " + t.message)
         null
     }
 
-    /** Вызов метода провайдера модуля из system_server. */
+    /** Вызов метода провайдера модуля из system_server с диагностикой. */
     private fun callProvider(method: String, fill: (android.os.Bundle) -> Unit) {
         try {
-            val context = systemContext() ?: return
+            val context = systemContext()
+            if (context == null) {
+                Log.w(TAG, "$method: no system context")
+                return
+            }
             val bundle = android.os.Bundle()
             fill(bundle)
-            context.contentResolver.call(
-                android.net.Uri.parse("content://com.pinghoust.config"), method, null, bundle,
+            val result = context.contentResolver.call(
+                android.net.Uri.parse(PROVIDER), method, null, bundle,
             )
+            Log.i(TAG, "$method -> sent, reply=" + result)
         } catch (t: Throwable) {
-            Log.w(TAG, "$method failed: " + t.message)
+            Log.w(TAG, "$method failed: " + t.javaClass.simpleName + ": " + t.message)
         }
     }
 }
