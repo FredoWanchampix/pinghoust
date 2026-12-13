@@ -44,6 +44,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var settings: AppSettings = AppSettings()
 
+    init {
+        // Имена приложений нужны не только вкладке «Цели», но и подписям в статистике.
+        loadApps(false)
+    }
+
     val state: StateFlow<MainUiState> = combine(repository.settings, transient, apps, stats) { prefs, ui, appsList, statsList ->
         settings = prefs
         ui.copy(
