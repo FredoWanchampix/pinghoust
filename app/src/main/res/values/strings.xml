@@ -38,6 +38,9 @@
     <string name="stats_refresh">Refresh</string>
     <string name="stats_empty">No data yet. Statistics are collected in system_server when hooks fire, so the target app must make a network call after its hooks are enabled.</string>
     <string name="stats_app_prefix">uid </string>
+    <string name="stats_applied">applied</string>
+    <string name="stats_neutral">neutral</string>
+    <string name="stats_errors">errors</string>
 
     <string name="appearance_title">Appearance</string>
     <string name="theme_title">Theme</string>

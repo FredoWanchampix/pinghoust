@@ -2,7 +2,6 @@ package com.pinghoust.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +32,9 @@ import com.pinghoust.hooks.HookStats
 /**
  * Экран статистики хуков: что применилось к каждому приложению, что нет и почему.
  *
- * Источник - строки "STATS" из logcat system_server плюс ответ провайдера.
+ * Показывает все исходы: успешные, нейтральные (класс или метод отсутствует,
+ * хук не срабатывал, приложение не цель) и ошибки. Источник - строки "STATS"
+ * из logcat system_server плюс ответ провайдера.
  */
 @Composable
 fun HookStatsDialog(
@@ -43,6 +43,7 @@ fun HookStatsDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val summary = HookStatsReader.summarize(rows)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -54,42 +55,58 @@ fun HookStatsDialog(
             }
         },
         text = {
-            if (rows.isEmpty()) {
-                Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodyMedium)
-            } else {
-                LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                    items(rows, key = { it.uid.toString() + ":" + it.hookId }) { row ->
-                        Card(
-                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            ),
-                        ) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        labels[row.uid] ?: (stringResource(R.string.stats_app_prefix) + row.uid),
-                                        Modifier.weight(1f),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(row.status.label) },
-                                        enabled = false,
-                                    )
-                                }
-                                Text(row.hookId, style = MaterialTheme.typography.bodySmall)
-                                if (row.detail.isNotBlank()) {
-                                    Text(
-                                        row.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SummaryChip(
+                        stringResource(R.string.stats_applied) + ": " + summary.applied,
+                        MaterialTheme.colorScheme.primary,
+                    )
+                    SummaryChip(
+                        stringResource(R.string.stats_neutral) + ": " + summary.neutral,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SummaryChip(
+                        stringResource(R.string.stats_errors) + ": " + summary.errors,
+                        MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (rows.isEmpty()) {
+                    Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                        items(rows, key = { it.uid.toString() + ":" + it.hookId }) { row ->
+                            Card(
+                                Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                ),
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            labels[row.uid] ?: (stringResource(R.string.stats_app_prefix) + row.uid),
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            row.status.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = statusColor(row.status),
+                                        )
+                                    }
+                                    Text(row.hookId, style = MaterialTheme.typography.bodySmall)
+                                    if (row.detail.isNotBlank()) {
+                                        Text(
+                                            row.detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -100,13 +117,23 @@ fun HookStatsDialog(
     )
 }
 
-/** Группировка записей по uid для подписи приложений. */
+@Composable
+private fun SummaryChip(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+}
+
+/** Цвет статуса: успех - primary, нейтрально - onSurfaceVariant, ошибка - error. */
+@Composable
+fun statusColor(status: HookStats.Status): androidx.compose.ui.graphics.Color = when (status.severity) {
+    HookStats.Severity.SUCCESS -> MaterialTheme.colorScheme.primary
+    HookStats.Severity.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    HookStats.Severity.ERROR -> MaterialTheme.colorScheme.error
+}
+
+/** Подписи приложений-целей для строк статистики. */
 fun appLabels(targets: List<TargetState>): Map<Int, String> =
     targets.associate { it.uid to (it.label + " (" + it.packageName + ")") }
 
-/** Вспомогательная проверка каталога: хук есть в списке всех хуков. */
-fun allHookIds(): List<String> = com.pinghoust.HookCatalog.allIds().toList()
-
-/** Статус для индикации в списке (используется редактором хуков). */
+/** Статус конкретного хука для uid, если есть. */
 fun statusOf(rows: List<HookStatsReader.Row>, uid: Int, hookId: String): HookStats.Status? =
     rows.firstOrNull { it.uid == uid && it.hookId == hookId }?.status

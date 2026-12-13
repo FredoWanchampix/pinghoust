@@ -7,9 +7,9 @@ import java.lang.reflect.Method
  * Установка хуков через libxposed API 102.
  *
  * Хук ставится безусловно, решение «вмешиваться или нет» принимается при каждом
- * вызове по Binder.getCallingUid() (см. HookUtil.shouldBypass). При срабатывании
- * записывается статистика для uid приложения (HookStats.markApplied), при
- * установке - глобальная запись о найденном/ненайденном классе и методе.
+ * вызове по Binder.getCallingUid() (см. HookUtil.shouldBypass). Все исходы
+ * записываются в HookStats: успех, нейтральные (класс/метод отсутствует,
+ * хук не срабатывал) и ошибки.
  */
 object HookHelpers {
 
@@ -72,7 +72,7 @@ object HookHelpers {
         }
     }
 
-    /** Загружает класс или пишет, что его нет (глобальная запись). */
+    /** Загружает класс или пишет, что его нет (нейтральный статус). */
     @JvmStatic
     fun loadClass(classLoader: ClassLoader, className: String, hookId: String): Class<*>? {
         return try {
@@ -87,12 +87,17 @@ object HookHelpers {
         return try {
             target.isAccessible = true
             xposed.hook(target).intercept { chain ->
+                val uid = HookUtil.callerUid()
                 if (HookUtil.shouldBypass(hookId)) {
-                    val uid = HookUtil.callerUid()
                     HookUtil.log(hookId, clazz.name + "#" + target.name)
                     HookStats.markApplied(uid, hookId, clazz.name + "#" + target.name)
                     replace(mode, chain.thisObject, target.returnType)
                 } else {
+                    // вызов перехвачен, но приложение не входит в цели - нейтральный статус
+                    HookStats.record(
+                        uid, hookId, HookStats.Status.SKIPPED,
+                        clazz.name + "#" + target.name + " uid=" + uid,
+                    )
                     chain.proceed()
                 }
             }

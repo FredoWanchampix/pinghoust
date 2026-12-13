@@ -12,8 +12,8 @@ import kotlinx.coroutines.withContext
  *
  * Основной источник: logcat (тег PinGhost, строки "STATS ..."), потому что
  * HookStats живёт в процессе system_server, а провайдер модуля отвечает из
- * процесса приложения и его память не видит. Если провайдер всё же отдаст
- * данные (например, при встроенном режиме), они тоже учитываются.
+ * процесса приложения и его память не видит. Если провайдер отдаст данные,
+ * они тоже учитываются.
  */
 object HookStatsReader {
 
@@ -27,11 +27,26 @@ object HookStatsReader {
         val detail: String,
     )
 
+    /** Сводка: сколько записей по каждому исходу. */
+    data class Summary(
+        val applied: Int = 0,
+        val neutral: Int = 0,
+        val errors: Int = 0,
+    )
+
+    fun summarize(rows: List<Row>): Summary = Summary(
+        applied = rows.count { it.status.severity == HookStats.Severity.SUCCESS },
+        neutral = rows.count { it.status.severity == HookStats.Severity.NEUTRAL },
+        errors = rows.count { it.status.severity == HookStats.Severity.ERROR },
+    )
+
     suspend fun read(context: Context): List<Row> = withContext(Dispatchers.IO) {
         val rows = LinkedHashMap<String, Row>()
         for (r in readFromProvider(context)) rows[r.uid.toString() + ":" + r.hookId] = r
         for (r in readFromLogcat()) rows[r.uid.toString() + ":" + r.hookId] = r
-        rows.values.sortedWith(compareBy({ it.uid }, { it.hookId }))
+        rows.values.sortedWith(
+            compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId })
+        )
     }
 
     private fun readFromProvider(context: Context): List<Row> {
@@ -52,13 +67,11 @@ object HookStatsReader {
             val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "PinGhost:I"))
             val text = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
-            text.lineSequence()
-                .mapNotNull { line ->
-                    val body = line.substringAfter("PinGhost", "").trim().removePrefix(":").trim()
-                    if (!body.startsWith("STATS ")) return@mapNotNull null
-                    parseStats(body.removePrefix("STATS "))
-                }
-                .toList()
+            text.lineSequence().mapNotNull { line ->
+                val body = line.substringAfter("PinGhost", "").trim().removePrefix(":").trim()
+                if (!body.startsWith("STATS ")) return@mapNotNull null
+                parseStats(body.removePrefix("STATS "))
+            }.toList()
         } catch (_: Throwable) {
             emptyList()
         }
@@ -69,11 +82,9 @@ object HookStatsReader {
         val tokens = body.split(" ")
         val uid = tokens.firstOrNull { it.startsWith("uid=") }?.removePrefix("uid=")?.toIntOrNull()
             ?: return null
-        val hook = tokens.firstOrNull { it.startsWith("hook=") }?.removePrefix("hook=")
-            ?: return null
+        val hook = tokens.firstOrNull { it.startsWith("hook=") }?.removePrefix("hook=") ?: return null
         val status = tokens.firstOrNull { it.startsWith("status=") }?.removePrefix("status=")
-            ?.let { runCatching { HookStats.Status.valueOf(it) }.getOrNull() }
-            ?: return null
+            ?.let { runCatching { HookStats.Status.valueOf(it) }.getOrNull() } ?: return null
         val detail = tokens.dropWhile { !it.startsWith("status=") }.drop(1).joinToString(" ")
         return Row(uid, hook, status, detail)
     }

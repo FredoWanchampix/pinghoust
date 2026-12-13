@@ -38,6 +38,9 @@
     <string name="stats_refresh">Обновить</string>
     <string name="stats_empty">Пока нет данных. Статистика собирается в system_server при срабатывании хуков, поэтому приложение-цель должно сделать сетевой вызов после включения хуков.</string>
     <string name="stats_app_prefix">uid </string>
+    <string name="stats_applied">успешно</string>
+    <string name="stats_neutral">нейтрально</string>
+    <string name="stats_errors">ошибки</string>
 
     <string name="appearance_title">Оформление</string>
     <string name="theme_title">Цветовая тема</string>
