@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -224,10 +225,22 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
     ) {
         item {
             SectionCard(stringResource(R.string.status_title)) {
-                StatusRow(stringResource(R.string.status_module), stringResource(R.string.module_inactive))
-                StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
-                StatusRow(stringResource(R.string.status_targets), state.targets.size.toString())
-                StatusRow(stringResource(R.string.status_hooks), HookCatalog.all().size.toString())
+                    StatusRow(
+                        stringResource(R.string.status_module),
+                        stringResource(R.string.module_inactive),
+                        MaterialTheme.colorScheme.error,
+                    )
+                    StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
+                    StatusRow(
+                        stringResource(R.string.status_targets),
+                        state.targets.size.toString(),
+                        MaterialTheme.colorScheme.tertiary,
+                    )
+                    StatusRow(
+                        stringResource(R.string.status_hooks),
+                        HookCatalog.all().size.toString(),
+                        MaterialTheme.colorScheme.tertiary,
+                    )
             }
         }
         item {
@@ -291,10 +304,10 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun StatusRow(label: String, value: String) {
+private fun StatusRow(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.primary) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(value, style = MaterialTheme.typography.labelLarge, color = valueColor)
     }
 }
 
