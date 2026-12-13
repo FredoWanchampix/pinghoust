@@ -51,9 +51,9 @@ object HookStatsReader {
             }
             .sortedWith(
                 compareBy(
-                    { uid -> uid == HookStats.GLOBAL_UID },
-                    { (uid, list) -> list.minOf { it.status.severity.ordinal } },
-                    { (uid, _) -> uid },
+                    { pair -> pair.first == HookStats.GLOBAL_UID },
+                    { pair -> pair.second.minOf { it.status.severity.ordinal } },
+                    { pair -> pair.first },
                 )
             )
 
