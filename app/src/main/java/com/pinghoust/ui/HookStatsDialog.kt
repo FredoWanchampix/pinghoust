@@ -55,8 +55,8 @@ fun HookStatsDialog(
     onDismiss: () -> Unit,
 ) {
     val summary = HookStatsReader.summarize(rows)
-    // по умолчанию раскрыто первое приложение
-    var expanded by remember(rows) { mutableStateOf(setOf(HookStatsReader.groupByApp(rows).firstOrNull()?.first)) }
+    // каждая запись (хук) раскрывается отдельно
+    var expanded by remember(rows) { mutableStateOf(emptySet<String>()) }
     val groups = HookStatsReader.groupByApp(rows)
 
     AlertDialog(
@@ -83,66 +83,78 @@ fun HookStatsDialog(
                     Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodyMedium)
                 } else {
                     LazyColumn(Modifier.heightIn(max = 470.dp)) {
-                        items(groups, key = { it.first }) { (uid, list) ->
-                            val isOpen = uid in expanded
-                            Card(
-                                Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                ),
-                            ) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable { expanded = if (isOpen) expanded - uid else expanded + uid }
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            appTitle(uid, labels),
-                                            Modifier.weight(1f),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            groupSummary(list),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Icon(
-                                            if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(start = 8.dp),
-                                        )
-                                    }
-                                    AnimatedVisibility(visible = isOpen) {
-                                        Column {
-                                            for (row in list) {
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(row.hookId, Modifier.weight(1f),
-                                                            style = MaterialTheme.typography.bodyMedium)
-                                                        Text(
-                                                            row.status.label,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = statusColor(row.status),
-                                                        )
-                                                    }
-                                                    if (row.detail.isNotBlank()) {
-                                                        Text(
-                                                            row.detail,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    }
+                        for ((uid, list) in groups) {
+                            item(key = "header-" + uid) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        appTitle(uid, labels),
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        groupSummary(list),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            items(list, key = { uid.toString() + ":" + it.hookId }) { row ->
+                                val key = row.uid.toString() + ":" + row.hookId
+                                val isOpen = key in expanded
+                                Card(
+                                    Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    ),
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    expanded = if (isOpen) expanded - key else expanded + key
+                                                }
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                row.hookId,
+                                                Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                row.status.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = statusColor(row.status),
+                                            )
+                                            Icon(
+                                                if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = null,
+                                                modifier = Modifier.padding(start = 8.dp),
+                                            )
+                                        }
+                                        AnimatedVisibility(visible = isOpen) {
+                                            Column(
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                if (row.detail.isNotBlank()) {
                                                     Text(
-                                                        metaLine(row),
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        row.detail,
+                                                        style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
+                                                Text(
+                                                    metaLine(row),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
                                             }
                                         }
                                     }
