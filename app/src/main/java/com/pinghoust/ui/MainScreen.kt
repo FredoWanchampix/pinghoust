@@ -180,7 +180,7 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(state.targets, key = { it.uid }) { target ->
+        items(state.targets, key = { it.packageName + ":" + it.uid }) { target ->
             Card(
                 onClick = { viewModel.editTarget(target) },
                 colors = CardDefaults.cardColors(

@@ -69,7 +69,7 @@ fun AppPickerDialog(
                 }
                 HorizontalDivider()
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(filtered, key = { it.uid }) { app ->
+                    items(filtered, key = { it.packageName + ":" + it.uid }) { app ->
                         ListItem(
                             headlineContent = { Text(app.label) },
                             supportingContent = {
