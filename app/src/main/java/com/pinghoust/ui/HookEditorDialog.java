@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -80,7 +81,7 @@ public final class HookEditorDialog {
         final class Holder extends RecyclerView.ViewHolder {
             final TextView title;
             final TextView summary;
-            final Button info;
+            final ImageButton info;
             final MaterialSwitch toggle;
 
             Holder(View view) {

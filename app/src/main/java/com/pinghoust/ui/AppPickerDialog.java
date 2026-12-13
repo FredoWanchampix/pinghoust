@@ -7,8 +7,9 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
+
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -49,7 +50,7 @@ public final class AppPickerDialog {
     void show() {
         View root = LayoutInflater.from(context).inflate(R.layout.dialog_app_picker, null);
         EditText search = root.findViewById(R.id.search);
-        Switch systemSwitch = root.findViewById(R.id.system_switch);
+        MaterialSwitch systemSwitch = root.findViewById(R.id.system_switch);
         RecyclerView list = root.findViewById(R.id.apps_list);
         list.setLayoutManager(new LinearLayoutManager(context));
         list.setAdapter(adapter);
