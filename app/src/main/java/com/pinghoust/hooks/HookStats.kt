@@ -41,6 +41,10 @@ object HookStats {
         NOT_TRIGGERED("не срабатывал", Severity.NEUTRAL),
         /** Перехвачен вызов, но uid не входит в цели. */
         SKIPPED("пропущен (не цель)", Severity.NEUTRAL),
+        /** Абстрактный метод: покрыт хуком на вызывающем классе (доказательство в детали). */
+        COVERED("покрыт через вызывающий метод", Severity.SUCCESS),
+        /** Абстрактный метод и покрывающего хука нет: на этой системе не перехватывается. */
+        NOT_COVERED("не покрыт", Severity.NEUTRAL),
         /** Реальная ошибка при установке или вызове. */
         HOOK_ERROR("ошибка установки", Severity.ERROR),
     }
@@ -93,6 +97,11 @@ object HookStats {
     fun markApplied(uid: Int, hookId: String, member: String, detail: String) {
         record(uid, hookId, member, Status.APPLIED, detail)
     }
+
+    /** Последняя запись по uid и категории (чтобы проверить покрытие). */
+    @JvmStatic
+    fun get(uid: Int, hookId: String): Entry? =
+        STATS[uid]?.values?.firstOrNull { it.hookId == hookId }
 
     /** Сериализация: строки "uid|hookId|status|updatedAt|count|member|detail". */
     @JvmStatic

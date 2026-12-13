@@ -1,9 +1,21 @@
 package com.pinghoust.hooks
 
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Modifier
 
-/** Хуки на все известные реализации pinning. */
+/**
+ * Хуки на известные реализации pinning.
+ *
+ * Для абстрактных интерфейсов (например, CertPinManager) прямой хук невозможен:
+ * libxposed хукает только исполняемые методы. В этом случае модуль проверяет,
+ * покрыт ли вызов хуком на вызывающем классе (TrustManagerImpl вызывает
+ * checkChainPinning), и записывает доказательство: COVERED с именем метода
+ * или NOT_COVERED, если покрывающего хука нет.
+ */
 object CertificatePinnerHooks {
+
+    private const val HOOK_ID = "certificate_pinner"
+    private const val TRUST_HOOK_ID = "trust_manager"
 
     private val CLASSES = arrayOf(
         "com.android.org.conscrypt.CertPinManager",
@@ -27,11 +39,45 @@ object CertificatePinnerHooks {
         for (className in CLASSES) {
             try {
                 val clazz = Class.forName(className, false, cl)
+                if (clazz.isInterface) {
+                    // Интерфейс: хукать нечего. Проверяем, есть ли покрытие через вызывающий класс.
+                    reportCoverage(clazz, className)
+                    continue
+                }
                 for (method in METHODS) {
-                    HookHelpers.hookAll(xposed, clazz, method, HookHelpers.Mode.RETURN_NULL, "certificate_pinner")
+                    HookHelpers.hookAll(xposed, clazz, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
                 }
             } catch (ignored: Throwable) {
             }
+        }
+    }
+
+    /**
+     * Для абстрактного интерфейса: ищет конкретный метод в TrustManagerImpl,
+     * который вызывает его методы. Если такой хук применён, записывает COVERED.
+     */
+    private fun reportCoverage(clazz: Class<*>, className: String) {
+        val abstractMethods = clazz.declaredMethods.filter { Modifier.isAbstract(it.modifiers) }
+        if (abstractMethods.isEmpty()) {
+            return
+        }
+        val methodNames = abstractMethods.joinToString(", ") { it.name }
+        // Проверяем, что покрывающий хук реально установлен в TrustManagerImpl.
+        val coveringEntry = HookStats.get(HookStats.GLOBAL_UID, TRUST_HOOK_ID)
+        val coveringApplied = coveringEntry != null &&
+            coveringEntry.status.severity == HookStats.Severity.SUCCESS &&
+            coveringEntry.member.startsWith("com.android.org.conscrypt.TrustManagerImpl#check")
+        val member = className + "#" + methodNames
+        if (coveringApplied) {
+            HookStats.record(
+                HookStats.GLOBAL_UID, HOOK_ID, member, HookStats.Status.COVERED,
+                "покрыт хуком " + coveringEntry.member + " (вызывает checkChainPinning)",
+            )
+        } else {
+            HookStats.record(
+                HookStats.GLOBAL_UID, HOOK_ID, member, HookStats.Status.NOT_COVERED,
+                "абстрактный метод, покрывающий хук TrustManagerImpl не применён",
+            )
         }
     }
 }
