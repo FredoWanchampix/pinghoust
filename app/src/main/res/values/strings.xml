@@ -26,6 +26,8 @@
     <string name="scope_value">Системный фреймворк</string>
     <string name="actions_title">Действия</string>
     <string name="clear_targets">Очистить все цели</string>
+    <string name="clear_targets_done">Цели очищены: %1$d</string>
+    <string name="clear_targets_none">Список целей уже пуст</string>
 
     <string name="about_title">О модуле</string>
     <string name="about_text">PinGhost отключает проверку SSL-сертификатов для выбранных приложений через хуки в system_server. Сертификат не подделывается и не добавляется в системные: проверка просто не выполняется.</string>

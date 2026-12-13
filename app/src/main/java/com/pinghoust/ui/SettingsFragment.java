@@ -32,10 +32,17 @@ public final class SettingsFragment extends Fragment {
         setText(view, R.id.status_hooks, String.valueOf(HookCatalog.all().size()));
 
         view.findViewById(R.id.btn_clear_targets).setOnClickListener(v -> {
+            int cleared = 0;
             for (TargetsRepository.TargetState state : TargetsRepository.readTargets(requireContext())) {
                 TargetsRepository.removeTarget(requireContext(), state.uid);
+                cleared++;
             }
-            requireActivity().recreate();
+            setText(view, R.id.status_targets, String.valueOf(0));
+            android.widget.Toast.makeText(requireContext(),
+                    cleared == 0
+                            ? getString(R.string.clear_targets_none)
+                            : getString(R.string.clear_targets_done, cleared),
+                    android.widget.Toast.LENGTH_SHORT).show();
         });
     }
 
