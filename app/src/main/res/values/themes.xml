@@ -1,6 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PinGhost" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- Material 3 Expressive, динамические цвета с Android 12 -->
+    <style name="Theme.PinGhost" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- Варианты темы для выбора в настройках -->
+    <style name="Theme.PinGhost.Blue" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#1B6EF3</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D6E3FF</item>
+        <item name="colorOnPrimaryContainer">#001B3E</item>
+        <item name="colorSecondary">#3C6EA5</item>
+        <item name="colorSecondaryContainer">#D3E4FF</item>
+        <item name="colorOnSecondaryContainer">#001C38</item>
+        <item name="colorTertiary">#6B5AA6</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.PinGhost.Green" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#1F8A4C</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#B6F2C6</item>
+        <item name="colorOnPrimaryContainer">#00210E</item>
+        <item name="colorSecondary">#4F6352</item>
+        <item name="colorSecondaryContainer">#D2E8D3</item>
+        <item name="colorOnSecondaryContainer">#0C1F12</item>
+        <item name="colorTertiary">#3B6470</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.PinGhost.Purple" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#6B4FA8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#EADDFF</item>
+        <item name="colorOnPrimaryContainer">#21005D</item>
+        <item name="colorSecondary">#625B71</item>
+        <item name="colorSecondaryContainer">#E8DEF8</item>
+        <item name="colorOnSecondaryContainer">#1D192B</item>
+        <item name="colorTertiary">#7D5260</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>

@@ -52,4 +52,5 @@ dependencies {
     implementation(libs.material)
     implementation(libs.recyclerview)
     implementation(libs.annotation)
+    implementation(libs.appcompat)
 }

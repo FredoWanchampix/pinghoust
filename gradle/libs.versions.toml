@@ -5,6 +5,7 @@ xposed-service = "102.0.0"
 material = "1.14.0"
 recyclerview = "1.4.0"
 annotation = "1.11.0"
+appcompat = "1.7.1"
 
 [libraries]
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "xposed-api" }
@@ -12,6 +13,7 @@ libxposed-service = { group = "io.github.libxposed", name = "service", version.r
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
+appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 
 [plugins]
 agp-app = { id = "com.android.application", version.ref = "agp" }

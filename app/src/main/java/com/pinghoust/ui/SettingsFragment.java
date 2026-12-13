@@ -1,20 +1,27 @@
 package com.pinghoust.ui;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.pinghoust.HookCatalog;
 import com.pinghoust.R;
 
-/** Вкладка «Настройки»: состояние модуля, действия, описание и инструкция. */
+/** Вкладка «Настройки»: состояние модуля, оформление, действия, описание и инструкция. */
 public final class SettingsFragment extends Fragment {
+
+    private View root;
 
     @Nullable
     @Override
@@ -25,11 +32,8 @@ public final class SettingsFragment extends Fragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        boolean active = isModuleActive();
-        setText(view, R.id.status_module, active ? "активен" : "не активен");
-        setText(view, R.id.status_scope, getString(R.string.scope_value));
-        setText(view, R.id.status_targets, String.valueOf(TargetsRepository.readTargets(requireContext()).size()));
-        setText(view, R.id.status_hooks, String.valueOf(HookCatalog.all().size()));
+        root = view;
+        refreshStatus();
 
         view.findViewById(R.id.btn_clear_targets).setOnClickListener(v -> {
             int cleared = 0;
@@ -37,16 +41,83 @@ public final class SettingsFragment extends Fragment {
                 TargetsRepository.removeTarget(requireContext(), state.uid);
                 cleared++;
             }
-            setText(view, R.id.status_targets, String.valueOf(0));
-            android.widget.Toast.makeText(requireContext(),
+            setText(R.id.status_targets, "0");
+            Toast.makeText(requireContext(),
                     cleared == 0
                             ? getString(R.string.clear_targets_none)
                             : getString(R.string.clear_targets_done, cleared),
-                    android.widget.Toast.LENGTH_SHORT).show();
+                    Toast.LENGTH_SHORT).show();
         });
+
+        view.findViewById(R.id.row_theme).setOnClickListener(v -> pickTheme());
+        view.findViewById(R.id.row_language).setOnClickListener(v -> pickLanguage());
+        view.findViewById(R.id.row_hooks).setOnClickListener(v -> showHookList());
+
+        setText(R.id.theme_value, ThemeManager.themeLabel(requireContext(), ThemeManager.themeKey(requireContext())));
+        setText(R.id.language_value,
+                "en".equals(ThemeManager.language(requireContext()))
+                        ? getString(R.string.language_en)
+                        : getString(R.string.language_ru));
     }
 
-    private static void setText(View root, int id, String text) {
+    private void refreshStatus() {
+        setText(R.id.status_module, isModuleActive() ? "активен" : "не активен");
+        setText(R.id.status_scope, getString(R.string.scope_value));
+        setText(R.id.status_targets, String.valueOf(TargetsRepository.readTargets(requireContext()).size()));
+        setText(R.id.status_hooks, String.valueOf(HookCatalog.all().size()));
+    }
+
+    private void pickTheme() {
+        String[] keys = ThemeManager.THEME_KEYS;
+        String[] labels = new String[keys.length];
+        int checked = 0;
+        String current = ThemeManager.themeKey(requireContext());
+        for (int i = 0; i < keys.length; i++) {
+            labels[i] = ThemeManager.themeLabel(requireContext(), keys[i]);
+            if (keys[i].equals(current)) {
+                checked = i;
+            }
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.theme_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    ThemeManager.setThemeKey(requireContext(), keys[which]);
+                    dialog.dismiss();
+                    Toast.makeText(requireContext(), R.string.restart_needed, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void pickLanguage() {
+        String[] labels = {getString(R.string.language_ru), getString(R.string.language_en)};
+        String[] tags = {"ru", "en"};
+        String current = ThemeManager.language(requireContext());
+        int checked = "en".equals(current) ? 1 : 0;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.language_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    ThemeManager.setLanguage(requireContext(), tags[which]);
+                    dialog.dismiss();
+                    requireActivity().recreate();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void showHookList() {
+        StringBuilder sb = new StringBuilder();
+        for (HookCatalog.Hook hook : HookCatalog.all()) {
+            sb.append("• ").append(hook.title).append("\n").append(hook.summary).append("\n\n");
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.status_hooks)
+                .setMessage(sb.toString().trim())
+                .setPositiveButton(R.string.ok, null)
+                .show();
+    }
+
+    private void setText(int id, String text) {
         TextView view = root.findViewById(id);
         if (view != null) {
             view.setText(text);
@@ -56,7 +127,6 @@ public final class SettingsFragment extends Fragment {
     /**
      * Активен ли модуль в LSPosed. В интерфейсном процессе значение всегда false:
      * настоящая проверка делается хуком в системе (см. HookUtil/ModuleMain).
-     * Здесь показываем «активен», если конфигурация уже записана в LSPosed-область.
      */
     private boolean isModuleActive() {
         return getActivity() != null

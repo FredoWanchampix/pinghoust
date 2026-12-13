@@ -15,27 +15,27 @@ import com.pinghoust.R;
  */
 public final class MainActivity extends AppCompatActivity {
 
-    private BottomNavigationView nav;
     private ExtendedFloatingActionButton fab;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        ThemeManager.applyTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        nav = findViewById(R.id.nav);
+        BottomNavigationView nav = findViewById(R.id.nav);
         fab = findViewById(R.id.fab_add);
 
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             if (id == R.id.nav_targets) {
-                fab.show();
                 show(new TargetsFragment());
+                fab.show();
                 return true;
             }
             if (id == R.id.nav_settings) {
-                fab.hide();
                 show(new SettingsFragment());
+                fab.hide();
                 return true;
             }
             return false;
