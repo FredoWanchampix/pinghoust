@@ -27,18 +27,22 @@ data class MainUiState(
     val themeVariant: ThemeVariant = ThemeVariant.DYNAMIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: String = "",
+    val snackbar: String? = null,
 )
 
-/** ViewModel: единый источник состояния для Compose-интерфейса. */
+/** ViewModel: единый источник состояния для Compose-интерфейса (UDF). */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repository = SettingsRepository(app)
     private val transient = MutableStateFlow(MainUiState())
     private val apps = MutableStateFlow<List<AppEntry>>(emptyList())
 
-    val state: StateFlow<MainUiState> = combine(repository.settings, transient, apps) { settings, ui, appsList ->
+    private var settings: AppSettings = AppSettings()
+
+    val state: StateFlow<MainUiState> = combine(repository.settings, transient, apps) { prefs, ui, appsList ->
+        settings = prefs
         ui.copy(
-            targets = settings.targets.map { (uid, hooks) ->
+            targets = prefs.targets.map { (uid, hooks) ->
                 val app = appsList.firstOrNull { it.uid == uid }
                 TargetState(
                     uid = uid,
@@ -48,16 +52,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             },
             apps = appsList,
-            themeVariant = settings.themeVariant,
-            themeMode = settings.themeMode,
-            language = settings.language,
+            themeVariant = prefs.themeVariant,
+            themeMode = prefs.themeMode,
+            language = prefs.language,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
 
     fun loadApps(includeSystem: Boolean) {
         viewModelScope.launch {
-            val list = TargetsRepository.listInstalledApps(getApplication(), includeSystem)
-            apps.value = list
+            apps.value = TargetsRepository.listInstalledApps(getApplication(), includeSystem)
             transient.value = transient.value.copy(includeSystem = includeSystem)
         }
     }
@@ -97,7 +100,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveHooks(uid: Int, enabledHooks: Set<String>) {
         viewModelScope.launch {
-            val current = repository.current().targets.toMutableMap()
+            val current = settings.targets.toMutableMap()
             if (enabledHooks.isEmpty()) current.remove(uid) else current[uid] = enabledHooks
             repository.setTargets(current)
             transient.value = transient.value.copy(editing = null)
@@ -106,14 +109,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeTarget(uid: Int) {
         viewModelScope.launch {
-            val current = repository.current().targets.toMutableMap()
+            val current = settings.targets.toMutableMap()
             current.remove(uid)
             repository.setTargets(current)
         }
     }
 
+    /** Очищает цели и сообщает результат через snackbar. */
     fun clearTargets() {
-        viewModelScope.launch { repository.setTargets(emptyMap()) }
+        viewModelScope.launch {
+            val count = settings.targets.size
+            repository.setTargets(emptyMap())
+            transient.value = transient.value.copy(
+                snackbar = getApplication<Application>().getString(
+                    if (count == 0) com.pinghoust.R.string.clear_targets_none
+                    else com.pinghoust.R.string.clear_targets_done,
+                    count,
+                )
+            )
+        }
+    }
+
+    fun snackbarShown() {
+        transient.value = transient.value.copy(snackbar = null)
     }
 
     fun restartApp(packageName: String) {
@@ -128,8 +146,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setThemeMode(mode) }
     }
 
+    /** Язык: пишется в DataStore и сразу в системный per-app locale. */
     fun setLanguage(language: String) {
-        viewModelScope.launch { repository.setLanguage(language) }
+        viewModelScope.launch {
+            repository.setLanguage(language)
+            LocaleManager.apply(getApplication(), language)
+        }
     }
 
     fun showHookInfo(id: String) {

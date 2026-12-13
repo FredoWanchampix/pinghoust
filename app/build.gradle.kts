@@ -16,11 +16,12 @@ android {
     defaultConfig {
         applicationId = "com.pinghoust"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.0.0.1"
     }
 
+    // Подпись CI-ключом, если секреты не заданы: иначе APK нельзя установить.
     signingConfigs {
         create("ci") {
             storeFile = file("ci-release.jks")
@@ -81,9 +82,6 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.compose.material3.adaptive)
-    implementation(libs.compose.material3.adaptive.nav)
     implementation(libs.compose.material.icons)
     debugImplementation(libs.compose.ui.tooling)
-    debugImplementation(libs.compose.ui.test.manifest)
-    testImplementation(libs.compose.ui.test)
 }

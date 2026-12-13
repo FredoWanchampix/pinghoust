@@ -4,10 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.util.Collections
 import java.util.HashMap
 import java.util.HashSet
 
@@ -16,7 +14,7 @@ import java.util.HashSet
  *
  * Порядок источников:
  *  1. ContentProvider модуля (content://com.pinghoust.config);
- *  2. XML-файл DataStore модуля напрямую;
+ *  2. файл DataStore модуля напрямую;
  *  3. пусто - хуки не включаются.
  *
  * Значения кэшируются и перечитываются не чаще раза в 2 секунды,
@@ -51,7 +49,7 @@ object FrameworkConfig {
         }
 
         companion object {
-            val EMPTY = Snapshot(emptyMap<Int, Set<String>>())
+            val EMPTY = Snapshot(emptyMap())
         }
     }
 
@@ -101,20 +99,17 @@ object FrameworkConfig {
     }
 
     /**
-     * Формат файла Preferences DataStore (protobuf):
-     *  map<string, Value> preferences; Value { oneof { bool, int, string, string_set } }
-     * Достаточно найти строковые значения вида "<uid>:<hook1>,<hook2>".
+     * Файл Preferences DataStore (protobuf): ищем строки вида "<uid>:<hook1>,<hook2>".
      */
     private fun parseProto(data: ByteArray): Snapshot? {
-        val texts = extractStrings(data)
         val targets = HashSet<String>()
-        for (s in texts) {
+        for (s in extractStrings(data)) {
             if (s.matches(Regex("\\d+:[\\w.]+(,[\\w.]+)*"))) targets.add(s)
         }
         return parse(targets.toTypedArray())
     }
 
-    /** Все строки длины 3..4096 из бинарного файла (простой обход protobuf). */
+    /** Все печатные строки из бинарного файла (простой обход protobuf). */
     private fun extractStrings(data: ByteArray): List<String> {
         val result = ArrayList<String>()
         var start = -1
@@ -145,8 +140,7 @@ object FrameworkConfig {
                 if (colon <= 0) continue
                 val uid = entry.substring(0, colon).toIntOrNull() ?: continue
                 val hooks = entry.substring(colon + 1).split(",").filter { it.isNotBlank() }
-                val set = enabled.getOrPut(uid) { HashSet() }
-                set.addAll(hooks)
+                enabled.getOrPut(uid) { HashSet() }.addAll(hooks)
             }
         }
         return Snapshot(enabled.mapValues { it.value.toSet() })

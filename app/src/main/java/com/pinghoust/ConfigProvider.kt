@@ -9,21 +9,19 @@ import android.os.Bundle
 /**
  * Отдаёт конфигурацию процессу system_server.
  *
- * Данные читаются из DataStore через запасной путь: если провайдер вызван
- * из system_server, DataStore основного процесса недоступен, поэтому
- * провайдер также читает файл настроек напрямую (см. FrameworkConfig).
+ * Данные читаются из DataStore через синхронный мост (SettingsBridge):
+ * провайдер вызывается из system_server через Binder, поэтому чтение
+ * должно быть блокирующим.
  */
 class ConfigProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != "GET_CONFIG") return null
+        if (method != METHOD_GET_CONFIG) return null
         val ctx = context ?: return null
         val bundle = Bundle()
-        // Читаем синхронно копию настроек через внутренний файл.
-        val settings = com.pinghoust.data.SettingsBridge.readBlocking(ctx)
-        bundle.putStringArray("targets", settings)
+        bundle.putStringArray(BUNDLE_TARGETS, com.pinghoust.data.SettingsBridge.readBlocking(ctx))
         return bundle
     }
 
@@ -41,4 +39,9 @@ class ConfigProvider : ContentProvider() {
     override fun update(
         uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?,
     ): Int = 0
+
+    private companion object {
+        const val METHOD_GET_CONFIG = "GET_CONFIG"
+        const val BUNDLE_TARGETS = "targets"
+    }
 }

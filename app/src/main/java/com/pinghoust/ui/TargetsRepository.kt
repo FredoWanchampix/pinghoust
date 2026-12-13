@@ -13,6 +13,7 @@ data class AppEntry(
     val packageName: String,
     val uid: Int,
     val system: Boolean,
+    val icon: android.graphics.drawable.Drawable?,
 )
 
 /** Состояние цели: какие хуки включены. */
@@ -39,6 +40,7 @@ object TargetsRepository {
                         packageName = info.packageName,
                         uid = info.uid,
                         system = system,
+                        icon = runCatching { info.loadIcon(pm) }.getOrNull(),
                     )
                 )
             }

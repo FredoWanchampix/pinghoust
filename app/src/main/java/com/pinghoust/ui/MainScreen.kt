@@ -1,6 +1,7 @@
 package com.pinghoust.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,8 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -19,15 +20,17 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -35,12 +38,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,9 +70,19 @@ import com.pinghoust.ui.theme.ThemeVariant
 fun MainScreen(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.snackbar) {
+        val message = state.snackbar
+        if (message != null) {
+            snackbar.showSnackbar(message)
+            viewModel.snackbarShown()
+        }
+    }
 
     Scaffold(
         topBar = { CenterAlignedTopAppBar(title = { Text("PinGhost") }) },
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
@@ -93,7 +109,7 @@ fun MainScreen(viewModel: MainViewModel) {
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
+        Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> TargetsScreen(viewModel, state)
                 else -> SettingsScreen(viewModel, state)
@@ -135,13 +151,25 @@ fun MainScreen(viewModel: MainViewModel) {
 @Composable
 private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
     if (state.targets.isEmpty()) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-                Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.height(72.dp))
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(32.dp),
+            ) {
+                Icon(
+                    Icons.Default.Shield,
+                    contentDescription = null,
+                    modifier = Modifier.size(72.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.no_targets_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.no_targets), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.no_targets),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         return
@@ -152,26 +180,31 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
         modifier = Modifier.fillMaxSize(),
     ) {
         items(state.targets, key = { it.uid }) { target ->
-            Card(onClick = { viewModel.editTarget(target) }) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(target.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(target.packageName, style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            stringResource(R.string.hooks_count, target.enabledHooks.size, HookCatalog.all().size),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    IconButton(onClick = { viewModel.restartApp(target.packageName) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.restart_app))
-                    }
-                    IconButton(onClick = { viewModel.removeTarget(target.uid) }) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove_app))
-                    }
-                }
+            Card(
+                onClick = { viewModel.editTarget(target) },
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+            ) {
+                ListItem(
+                    headlineContent = { Text(target.label, fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        Column {
+                            Text(target.packageName)
+                            Text(stringResource(R.string.hooks_count, target.enabledHooks.size, HookCatalog.all().size))
+                        }
+                    },
+                    trailingContent = {
+                        Row {
+                            IconButton(onClick = { viewModel.restartApp(target.packageName) }) {
+                                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.restart_app))
+                            }
+                            IconButton(onClick = { viewModel.removeTarget(target.uid) }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove_app))
+                            }
+                        }
+                    },
+                )
             }
         }
         item { Spacer(Modifier.height(72.dp)) }
@@ -186,9 +219,8 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            Text(stringResource(R.string.status_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Card {
+            SectionTitle(stringResource(R.string.status_title))
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusRow(stringResource(R.string.status_module), stringResource(R.string.module_inactive))
                     StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
@@ -198,48 +230,57 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
             }
         }
         item {
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Card {
+            SectionTitle(stringResource(R.string.appearance_title))
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ThemePicker(state, viewModel)
+                    HorizontalDivider()
                     LanguagePicker(state, viewModel)
                 }
             }
         }
         item {
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.actions_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = { viewModel.clearTargets() }, modifier = Modifier.fillMaxWidth()) {
+            SectionTitle(stringResource(R.string.actions_title))
+            FilledTonalButton(
+                onClick = { viewModel.clearTargets() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = null)
                 Text(stringResource(R.string.clear_targets), modifier = Modifier.padding(start = 8.dp))
             }
         }
         item {
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium)
+            SectionTitle(stringResource(R.string.about_title))
             Text(stringResource(R.string.about_text), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.how_to_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.how_to_title), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.how_to_text), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
 @Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
+}
+
+@Composable
 private fun StatusRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.labelLarge)
+        Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
 private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
     Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.bodyLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
             selected = state.themeVariant == ThemeVariant.DYNAMIC,
             onClick = { viewModel.setThemeVariant(ThemeVariant.DYNAMIC) },
@@ -251,7 +292,7 @@ private fun ThemePicker(state: MainUiState, viewModel: MainViewModel) {
             label = { Text(stringResource(R.string.theme_blue)) },
         )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
             selected = state.themeVariant == ThemeVariant.GREEN,
             onClick = { viewModel.setThemeVariant(ThemeVariant.GREEN) },
