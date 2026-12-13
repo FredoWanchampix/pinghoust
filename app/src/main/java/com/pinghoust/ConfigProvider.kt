@@ -7,11 +7,13 @@ import android.net.Uri
 import android.os.Bundle
 
 /**
- * Отдаёт конфигурацию и принимает статистику хуков от system_server.
+ * Отдаёт конфигурацию и принимает данные от system_server.
  *
- * GET_CONFIG     -> список целей "<uid>:<hook1>,<hook2>"
- * GET_HOOK_STATS -> последние строки статистики "uid|hookId|STATUS|detail"
- * PUT_HOOK_STATS -> system_server присылает обновлённую статистику (Bundle "stats")
+ * GET_CONFIG       -> список целей "<uid>:<hook1>,<hook2>"
+ * GET_HOOK_STATS   -> последние строки статистики "uid|hookId|STATUS|detail"
+ * PUT_HOOK_STATS   -> system_server присылает обновлённую статистику (Bundle "stats")
+ * GET_MODULE_STATE -> состояние загруженного в system_server модуля
+ * PUT_MODULE_STATE -> system_server сообщает, что загрузился и поставил хуки
  */
 class ConfigProvider : ContentProvider() {
 
@@ -24,11 +26,19 @@ class ConfigProvider : ContentProvider() {
                 putStringArray(BUNDLE_TARGETS, com.pinghoust.data.SettingsBridge.readBlocking(ctx))
             }
             METHOD_GET_HOOK_STATS -> Bundle().apply {
-                putStringArray(BUNDLE_STATS, StatsCache.read(ctx))
+                putStringArray(BUNDLE_STATS, ModuleCache.readStats(ctx))
             }
             METHOD_PUT_HOOK_STATS -> {
                 val lines = extras?.getStringArray(BUNDLE_STATS)
-                if (lines != null) StatsCache.write(ctx, lines)
+                if (lines != null) ModuleCache.writeStats(ctx, lines)
+                Bundle.EMPTY
+            }
+            METHOD_GET_MODULE_STATE -> Bundle().apply {
+                putString(BUNDLE_STATE, ModuleCache.readState(ctx))
+            }
+            METHOD_PUT_MODULE_STATE -> {
+                val state = extras?.getString(BUNDLE_STATE)
+                if (state != null) ModuleCache.writeState(ctx, state)
                 Bundle.EMPTY
             }
             else -> null
@@ -54,32 +64,48 @@ class ConfigProvider : ContentProvider() {
         const val METHOD_GET_CONFIG = "GET_CONFIG"
         const val METHOD_GET_HOOK_STATS = "GET_HOOK_STATS"
         const val METHOD_PUT_HOOK_STATS = "PUT_HOOK_STATS"
+        const val METHOD_GET_MODULE_STATE = "GET_MODULE_STATE"
+        const val METHOD_PUT_MODULE_STATE = "PUT_MODULE_STATE"
         const val BUNDLE_TARGETS = "targets"
         const val BUNDLE_STATS = "stats"
+        const val BUNDLE_STATE = "state"
     }
 }
 
 /**
- * Последняя статистика хуков, присланная system_server.
+ * Данные, которые system_server передаёт интерфейсу через провайдер.
  *
- * Хранится в SharedPreferences модуля: провайдер работает в процессе приложения,
- * а system_server передаёт данные по Binder.
+ * Хранятся в SharedPreferences модуля: провайдер работает в процессе
+ * приложения, а system_server общается с ним по Binder.
  */
-object StatsCache {
+object ModuleCache {
 
     private const val PREFS = "pinghoust_stats"
-    private const val KEY = "stats"
+    private const val KEY_STATS = "stats"
+    private const val KEY_STATE = "module_state"
 
-    fun write(context: android.content.Context, lines: Array<String>) {
+    fun writeStats(context: android.content.Context, lines: Array<String>) {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
             .edit()
-            .putStringSet(KEY, LinkedHashSet(lines.toList()))
+            .putStringSet(KEY_STATS, LinkedHashSet(lines.toList()))
             .apply()
     }
 
-    fun read(context: android.content.Context): Array<String> {
+    fun readStats(context: android.content.Context): Array<String> {
         val set = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .getStringSet(KEY, emptySet()) ?: emptySet()
+            .getStringSet(KEY_STATS, emptySet()) ?: emptySet()
         return set.toTypedArray()
     }
+
+    /** Формат: "<versionName>|<pid>|<timestampMillis>". */
+    fun writeState(context: android.content.Context, state: String) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_STATE, state)
+            .apply()
+    }
+
+    fun readState(context: android.content.Context): String =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(KEY_STATE, "") ?: ""
 }

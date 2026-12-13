@@ -2,30 +2,33 @@ package com.pinghoust.data
 
 import android.content.Context
 import android.net.Uri
-import android.os.Bundle
 import com.pinghoust.hooks.HookStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
- * Чтение статистики хуков.
+ * Чтение данных, которые system_server передаёт через ContentProvider модуля.
  *
- * Основной источник - файл в каталоге модуля, куда HookStats дописывает строки
- * из system_server. Logcat обычному приложению на Android 11+ недоступен,
- * поэтому он используется только как запасной вариант (при наличии доступа).
+ * Основной источник - провайдер: system_server публикует туда статистику
+ * хуков и состояние модуля. Logcat недоступен обычному приложению на Android 11+.
  */
 object HookStatsReader {
 
     private const val AUTHORITY = "com.pinghoust.config"
-    private const val METHOD_GET_HOOK_STATS = "GET_HOOK_STATS"
-    private const val FILE_NAME = "hook_stats.txt"
 
     data class Row(
         val uid: Int,
         val hookId: String,
         val status: HookStats.Status,
         val detail: String,
+    )
+
+    /** Состояние модуля в system_server. */
+    data class ModuleState(
+        val active: Boolean,
+        val version: String = "",
+        val pid: Int = 0,
+        val updatedAt: Long = 0,
     )
 
     /** Сводка по исходам. */
@@ -37,64 +40,36 @@ object HookStatsReader {
         errors = rows.count { it.status.severity == HookStats.Severity.ERROR },
     )
 
+    /** Состояние модуля: активен, если system_server сообщил о загрузке свежее 60 секунд. */
+    suspend fun moduleState(context: Context): ModuleState = withContext(Dispatchers.IO) {
+        try {
+            val bundle = context.contentResolver.call(
+                Uri.parse("content://$AUTHORITY"), "GET_MODULE_STATE", null, null,
+            ) ?: return@withContext ModuleState(false)
+            val raw = bundle.getString("state").orEmpty()
+            if (raw.isEmpty()) return@withContext ModuleState(false)
+            val parts = raw.split("|")
+            val version = parts.getOrNull(0).orEmpty()
+            val pid = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val updatedAt = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+            val fresh = System.currentTimeMillis() - updatedAt < 60_000
+            ModuleState(fresh, version, pid, updatedAt)
+        } catch (_: Throwable) {
+            ModuleState(false)
+        }
+    }
+
     suspend fun read(context: Context): List<Row> = withContext(Dispatchers.IO) {
-        val rows = LinkedHashMap<String, Row>()
-        for (r in readFromProvider(context)) rows[r.uid.toString() + ":" + r.hookId] = r
-        rows.values.sortedWith(compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId }))
-    }
-
-    /** Файл, который пишет system_server: последняя запись по каждому uid:hookId. */
-    private fun readFromFile(context: Context): List<Row> {
-        return try {
-            val file = File(context.filesDir, FILE_NAME)
-            if (!file.exists()) return emptyList()
-            val last = LinkedHashMap<String, Row>()
-            file.forEachLine { line ->
-                val row = parseLine(line) ?: return@forEachLine
-                last[row.uid.toString() + ":" + row.hookId] = row
-            }
-            last.values.toList()
-        } catch (_: Throwable) {
-            emptyList()
-        }
-    }
-
-    private fun readFromProvider(context: Context): List<Row> {
-        return try {
-            val bundle: Bundle = context.contentResolver.call(
-                Uri.parse("content://$AUTHORITY"), METHOD_GET_HOOK_STATS, null, null,
-            ) ?: return emptyList()
-            val lines = bundle.getStringArray("stats") ?: return emptyList()
+        try {
+            val bundle = context.contentResolver.call(
+                Uri.parse("content://$AUTHORITY"), "GET_HOOK_STATS", null, null,
+            ) ?: return@withContext emptyList()
+            val lines = bundle.getStringArray("stats") ?: return@withContext emptyList()
             lines.mapNotNull(::parseLine)
+                .sortedWith(compareBy({ it.status.severity.ordinal }, { it.uid }, { it.hookId }))
         } catch (_: Throwable) {
             emptyList()
         }
-    }
-
-    private fun readFromLogcat(): List<Row> {
-        return try {
-            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "PinGhost:I"))
-            val text = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor()
-            text.lineSequence().mapNotNull { line ->
-                val body = line.substringAfter("PinGhost", "").trim().removePrefix(":").trim()
-                if (!body.startsWith("STATS ")) return@mapNotNull null
-                parseStats(body.removePrefix("STATS "))
-            }.toList()
-        } catch (_: Throwable) {
-            emptyList()
-        }
-    }
-
-    /** "uid=10306 hook=trust_manager status=APPLIED детали" */
-    private fun parseStats(body: String): Row? {
-        val tokens = body.split(" ")
-        val uid = tokens.firstOrNull { it.startsWith("uid=") }?.removePrefix("uid=")?.toIntOrNull() ?: return null
-        val hook = tokens.firstOrNull { it.startsWith("hook=") }?.removePrefix("hook=") ?: return null
-        val status = tokens.firstOrNull { it.startsWith("status=") }?.removePrefix("status=")
-            ?.let { runCatching { HookStats.Status.valueOf(it) }.getOrNull() } ?: return null
-        val detail = tokens.dropWhile { !it.startsWith("status=") }.drop(1).joinToString(" ")
-        return Row(uid, hook, status, detail)
     }
 
     /** "uid|hookId|STATUS|detail" */

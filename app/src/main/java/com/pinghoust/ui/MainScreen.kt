@@ -233,6 +233,9 @@ private fun TargetsScreen(viewModel: MainViewModel, state: MainUiState) {
 
 @Composable
 private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.loadStats()
+    }
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -242,8 +245,8 @@ private fun SettingsScreen(viewModel: MainViewModel, state: MainUiState) {
             SectionCard(stringResource(R.string.status_title)) {
                     StatusRow(
                         stringResource(R.string.status_module),
-                        stringResource(R.string.module_inactive),
-                        MaterialTheme.colorScheme.error,
+                        stringResource(if (state.moduleActive) R.string.module_active else R.string.module_inactive),
+                        if (state.moduleActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     )
                     StatusRow(stringResource(R.string.status_scope), stringResource(R.string.scope_value))
                     StatusRow(

@@ -41,6 +41,9 @@ object HookInstaller {
         // обращается к нему по Binder, без доступа к каталогу приложения.
         HookStats.publisher = { lines -> publishStats(lines) }
 
+        // Сообщаем интерфейсу, что модуль действительно загружен в system_server.
+        publishState()
+
         TrustManagerHooks.install(xposed, classLoader)
         SslContextHooks.install(xposed, classLoader)
         SslSocketHooks.install(xposed, classLoader)
@@ -57,19 +60,41 @@ object HookInstaller {
 
     /** Отправляет строки статистики провайдеру модуля. */
     private fun publishStats(lines: Array<String>) {
+        callProvider("PUT_HOOK_STATS") { bundle -> bundle.putStringArray("stats", lines) }
+    }
+
+    /** Сообщает провайдеру версию и pid загруженного модуля. */
+    private fun publishState() {
+        val version = try {
+            val info = systemContext()?.packageManager
+                ?.getPackageInfo("com.pinghoust", 0)
+            info?.versionName ?: "?"
+        } catch (t: Throwable) {
+            "?"
+        }
+        val state = "$version|${android.os.Process.myPid()}|${System.currentTimeMillis()}"
+        callProvider("PUT_MODULE_STATE") { bundle -> bundle.putString("state", state) }
+    }
+
+    private fun systemContext(): android.content.Context? = try {
+        val activityThreadClass = Class.forName("android.app.ActivityThread")
+        val thread = activityThreadClass.getMethod("currentActivityThread").invoke(null) ?: return null
+        activityThreadClass.getMethod("getSystemContext").invoke(thread) as android.content.Context?
+    } catch (t: Throwable) {
+        null
+    }
+
+    /** Вызов метода провайдера модуля из system_server. */
+    private fun callProvider(method: String, fill: (android.os.Bundle) -> Unit) {
         try {
-            val activityThreadClass = Class.forName("android.app.ActivityThread")
-            val thread = activityThreadClass.getMethod("currentActivityThread").invoke(null) ?: return
-            val systemContext = activityThreadClass.getMethod("getSystemContext").invoke(thread)
-                as android.content.Context? ?: return
+            val context = systemContext() ?: return
             val bundle = android.os.Bundle()
-            bundle.putStringArray("stats", lines)
-            systemContext.contentResolver.call(
-                android.net.Uri.parse("content://com.pinghoust.config"),
-                "PUT_HOOK_STATS", null, bundle,
+            fill(bundle)
+            context.contentResolver.call(
+                android.net.Uri.parse("content://com.pinghoust.config"), method, null, bundle,
             )
         } catch (t: Throwable) {
-            Log.w(TAG, "stats publish failed: " + t.message)
+            Log.w(TAG, "$method failed: " + t.message)
         }
     }
 }
