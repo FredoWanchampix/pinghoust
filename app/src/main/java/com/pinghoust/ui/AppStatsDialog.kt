@@ -173,9 +173,11 @@ private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
             style = MaterialTheme.typography.labelMedium,
             color = statusColor(row.status),
         )
+        val reason = reasonText(row)
         Text(
             (if (isApp) stringResource(R.string.stats_source_app) else stringResource(R.string.stats_source_system))
-                + " · " + reasonText(row) + " · " + metaText(row),
+                + (if (reason.isEmpty()) "" else " · " + reason)
+                + " · " + metaText(row),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -203,6 +205,13 @@ private fun summaryLine(installed: Int, applied: Int, neutral: Int, errors: Int)
     stringResource(R.string.stats_category_summary, installed, applied, neutral, errors)
 
 /** Причина результата для метода. */
+/**
+ * Причина результата для метода.
+ *
+ * Для COVERED/NOT_COVERED причина не дублируется: статус уже говорит
+ * «покрыт через вызывающий метод» или «не покрыт», а какая именно деталь
+ * важна, видно из detail (имя метода) и статуса.
+ */
 @Composable
 private fun reasonText(row: HookStatsReader.Row): String = when (row.status) {
     HookStats.Status.APPLIED ->
@@ -212,8 +221,8 @@ private fun reasonText(row: HookStatsReader.Row): String = when (row.status) {
     HookStats.Status.METHOD_NOT_FOUND -> stringResource(R.string.stats_reason_method)
     HookStats.Status.NOT_TRIGGERED -> stringResource(R.string.stats_reason_not_triggered)
     HookStats.Status.SKIPPED -> stringResource(R.string.stats_reason_skipped)
-    HookStats.Status.COVERED -> stringResource(R.string.stats_reason_covered)
-    HookStats.Status.NOT_COVERED -> stringResource(R.string.stats_reason_not_covered)
+    // Покрытие: статус уже самодостаточен, текст не повторяем.
+    HookStats.Status.COVERED, HookStats.Status.NOT_COVERED -> ""
     HookStats.Status.HOOK_ERROR -> stringResource(R.string.stats_reason_error)
 }
 
