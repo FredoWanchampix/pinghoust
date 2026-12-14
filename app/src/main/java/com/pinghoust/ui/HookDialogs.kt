@@ -45,7 +45,7 @@ fun HookEditorDialog(
         save = { it },
         restore = { it },
     )
-    var enabled by rememberSaveable(target.uid, saver = hooksSaver) {
+    var enabled by rememberSaveable(target.uid, stateSaver = hooksSaver) {
         mutableStateOf(target.enabledHooks.toList())
     }
     val all = HookCatalog.all()
@@ -65,7 +65,7 @@ fun HookEditorDialog(
                         TextButton(onClick = { enabled = all.map { it.id } }) {
                             Text(stringResource(R.string.enable_all))
                         }
-                        TextButton(onClick = { enabled = emptyList() }) {
+                        TextButton(onClick = { enabled = emptyList<String>() }) {
                             Text(stringResource(R.string.disable_all))
                         }
                     }

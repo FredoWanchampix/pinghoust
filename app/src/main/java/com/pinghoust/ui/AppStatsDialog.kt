@@ -70,7 +70,7 @@ fun AppStatsScreen(
         save = { it },
         restore = { it },
     )
-    var openCategories by rememberSaveable(rows, saver = categoriesSaver) {
+    var openCategories by rememberSaveable(rows, stateSaver = categoriesSaver) {
         mutableStateOf(listOf<String>())
     }
 
