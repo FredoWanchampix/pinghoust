@@ -14,10 +14,11 @@ object WebViewHooks {
                 // Только SSL-ошибки: onReceivedError не связан с сертификатами,
                 // его глушение скрыло бы от приложения реальные сетевые ошибки.
                 if (m.name != "onReceivedSslError") continue
+                val methodName = m.name
                 m.isAccessible = true
                 xposed.hook(m).intercept { chain ->
                     if (HookUtil.shouldBypass("webview")) {
-                        HookUtil.log("webview", "WebViewClient#$name")
+                        HookUtil.log("webview", "WebViewClient#$methodName")
                         for (arg in chain.args) {
                             if (arg is SslErrorHandler) arg.proceed()
                         }
