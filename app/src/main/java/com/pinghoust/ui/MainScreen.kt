@@ -113,7 +113,15 @@ fun MainScreen(viewModel: MainViewModel) {
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            when (tab) {
+            if (state.statsTarget != null) {
+                // Экран статистики занимает всё место: список и настройки скрыты.
+                AppStatsScreen(
+                    target = state.statsTarget,
+                    rows = state.stats,
+                    onRefresh = viewModel::loadStats,
+                    onBack = viewModel::closeStats,
+                )
+            } else when (tab) {
                 0 -> TargetsScreen(viewModel, state)
                 else -> SettingsScreen(viewModel, state)
             }
@@ -150,15 +158,6 @@ fun MainScreen(viewModel: MainViewModel) {
         HookInfoDialog(hook = HookCatalog.get(hookId), onDismiss = viewModel::hideHookInfo)
     }
 
-    val statsTarget = state.statsTarget
-    if (statsTarget != null) {
-        AppStatsDialog(
-            target = statsTarget,
-            rows = state.stats,
-            onRefresh = viewModel::loadStats,
-            onDismiss = viewModel::closeStats,
-        )
-    }
 }
 
 @Composable

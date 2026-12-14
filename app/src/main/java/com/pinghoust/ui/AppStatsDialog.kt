@@ -2,15 +2,27 @@ package com.pinghoust.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,28 +34,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pinghoust.R
 import com.pinghoust.data.HookStatsReader
 import com.pinghoust.hooks.HookStats
 
 /**
- * Статистика одного приложения-цели.
+ * Полноэкранная статистика одного приложения-цели.
  *
- * По каждой включённой категории хуков раскрывается список методов из двух
- * источников:
- *  - установка в системе (глобальные записи uid -1): какой класс и метод встали
- *    или почему не встали;
- *  - записи этого приложения: сработал ли хук на его вызове.
- *
- * Источник помечен у каждого метода, чтобы не путать установку с перехватом.
+ * По каждой включённой категории хуков: методы из системы (установка) и из
+ * приложения (срабатывания), с причиной, временем и счётчиком.
+ * Полное имя класса#метода показывается целиком: экран занимает всю ширину.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppStatsDialog(
+fun AppStatsScreen(
     target: TargetState,
     rows: List<HookStatsReader.Row>,
     onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val appRows = rows.filter { it.uid == target.uid }
     val systemRows = rows.filter { it.uid == HookStats.GLOBAL_UID }
@@ -52,41 +62,65 @@ fun AppStatsDialog(
         .distinct()
     var openCategories by remember(rows) { mutableStateOf(emptySet<String>()) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(target.label, fontWeight = FontWeight.SemiBold)
-                Text(target.packageName, style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 470.dp)) {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                        Text(
-                            stringResource(R.string.stats_for_app, appRows.size),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = onRefresh) { Text(stringResource(R.string.stats_refresh)) }
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Column {
+                        Text(target.label, fontWeight = FontWeight.SemiBold)
+                        Text(target.packageName, style = MaterialTheme.typography.labelSmall)
                     }
-                }
-                items(hookIds, key = { it }) { hookId ->
-                    val methods = appRows.filter { it.hookId == hookId }
-                    val installed = systemRows.filter { it.hookId == hookId }
-                    val open = hookId in openCategories
-                    val applied = methods.count { it.status.severity == HookStats.Severity.SUCCESS }
-                    val neutral = methods.count { it.status.severity == HookStats.Severity.NEUTRAL }
-                    val errors = methods.count { it.status.severity == HookStats.Severity.ERROR }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.close))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.stats_refresh))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Text(
+                    stringResource(R.string.stats_for_app, appRows.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(hookIds, key = { it }) { hookId ->
+                val methods = appRows.filter { it.hookId == hookId }
+                val installed = systemRows.filter { it.hookId == hookId }
+                val open = hookId in openCategories
+                val applied = methods.count { it.status.severity == HookStats.Severity.SUCCESS }
+                val neutral = methods.count { it.status.severity == HookStats.Severity.NEUTRAL }
+                val errors = methods.count { it.status.severity == HookStats.Severity.ERROR }
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(hookId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    hookId,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                                 Text(
                                     summaryLine(installed.size, applied, neutral, errors),
                                     style = MaterialTheme.typography.labelSmall,
@@ -96,7 +130,10 @@ fun AppStatsDialog(
                             TextButton(onClick = {
                                 openCategories = if (open) openCategories - hookId else openCategories + hookId
                             }) {
-                                Text(if (open) stringResource(R.string.stats_hide) else stringResource(R.string.stats_show))
+                                Text(
+                                    if (open) stringResource(R.string.stats_hide)
+                                    else stringResource(R.string.stats_show)
+                                )
                             }
                         }
                         if (open) {
@@ -108,43 +145,35 @@ fun AppStatsDialog(
                                     modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
                                 )
                             }
-                            for (row in installed) {
-                                MethodRow(row, isApp = false)
-                            }
-                            for (row in methods) {
-                                MethodRow(row, isApp = true)
-                            }
+                            for (row in installed) MethodRow(row, isApp = false)
+                            for (row in methods) MethodRow(row, isApp = true)
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
-        },
-    )
+        }
+    }
 }
 
-/** Строка метода: короткое имя, источник, статус, причина. */
+/** Строка метода на всю ширину: полное имя, статус, причина, время. */
 @Composable
 private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    shortMember(row.member),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    fullMember(row.member),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(row.status.label, style = MaterialTheme.typography.labelMedium, color = statusColor(row.status))
+            Text(
+                row.member,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                row.status.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = statusColor(row.status),
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
         Text(
             (if (isApp) stringResource(R.string.stats_source_app) else stringResource(R.string.stats_source_system))
@@ -154,17 +183,6 @@ private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
         )
     }
 }
-
-/** "com.x.Y#m" -> "Y.m" для компактного показа. */
-private fun shortMember(member: String): String {
-    val hash = member.indexOf('#')
-    if (hash < 0) return member.substringAfterLast('.')
-    val cls = member.substring(0, hash).substringAfterLast('.')
-    return cls + "." + member.substring(hash + 1)
-}
-
-/** Полное имя класса (без пакета метода). */
-private fun fullMember(member: String): String = member
 
 /** Время и число событий: для системы это установка, для приложения вызовы. */
 @Composable
