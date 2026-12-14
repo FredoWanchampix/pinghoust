@@ -64,6 +64,14 @@ object HookStats {
 
     private const val MAX_DETAIL = 200
 
+    /** Планировщик публикации: Binder-вызов не делается внутри перехвата. */
+    private val publishExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "PinGhost-publish").apply { isDaemon = true }
+    }
+
+    @Volatile
+    private var publishScheduled = false
+
     /** Записывает результат по методу. Приоритет: HOOK_ERROR > APPLIED > нейтральные. */
     @JvmStatic
     fun record(uid: Int, hookId: String, member: String, status: Status, detail: String) {
@@ -81,14 +89,44 @@ object HookStats {
         }
         map[key] = Entry(hookId, member, status, short, now, 1)
         Log.i(TAG, "STATS uid=$uid hook=$hookId member=$member status=${status.name} $short")
-        publisher?.invoke(serialize())
+        schedulePublish()
     }
 
-    /** Решает, заменяет ли новый статус старый. */
+    /**
+     * Публикует статистику асинхронно, без блокировки системного потока.
+     *
+     * Вызов провайдера идёт по Binder и может занять миллисекунды, а перехват
+     * исполняется в потоке, который обслуживает систему. Поэтому публикация
+     * откладывается в отдельный поток: пока одна публикация в работе,
+     * новые записи не планируются (она отправит актуальный снимок).
+     */
+    private fun schedulePublish() {
+        val send = publisher ?: return
+        if (publishScheduled) return
+        publishScheduled = true
+        publishExecutor.execute {
+            try {
+                send(serialize())
+            } catch (t: Throwable) {
+                Log.w(TAG, "publish failed: " + t.message)
+            } finally {
+                publishScheduled = false
+            }
+        }
+    }
+
+    /**
+     * Решает, заменяет ли новый статус старый.
+     *
+     * Правило: ошибка самая важная, но успех ВСЕГДА заменяет ошибку
+     * (хук мог упасть при установке, а потом встать), а ошибка заменяет всё.
+     */
     private fun overrides(old: Status, new: Status): Boolean = when {
-        new.severity == Severity.ERROR -> old.severity != Severity.ERROR
-        old.severity == Severity.ERROR -> false
+        // ошибка заменяет любой не-ошибочный статус и обновляет старую ошибку
+        new.severity == Severity.ERROR -> true
+        // успех заменяет ошибку и нейтральный статус
         new.severity == Severity.SUCCESS -> old.severity != Severity.SUCCESS
+        // нейтральный статус не перетирает успех и ошибку
         else -> old.severity == Severity.NEUTRAL && old != new
     }
 

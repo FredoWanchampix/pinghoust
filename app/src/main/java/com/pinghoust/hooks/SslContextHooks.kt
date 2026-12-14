@@ -33,6 +33,7 @@ object SslContextHooks {
     fun install(xposed: XposedInterface, cl: ClassLoader) {
         val clazz = HookHelpers.loadClass(cl, "javax.net.ssl.SSLContext", HOOK_ID) ?: return
 
+        // getDefault хукается один раз: подмена результата на «доверяй всему» контекст.
         try {
             val getDefault = clazz.getDeclaredMethod("getDefault")
             getDefault.isAccessible = true

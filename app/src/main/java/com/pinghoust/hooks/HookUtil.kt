@@ -12,7 +12,7 @@ import android.util.Log
  *  - для этого uid включён конкретный хук.
  *
  * Если Binder.getCallingUid() вернул системный uid (метод вызвала сама
- * система), используется uid, сохранённый в thread-local (pushCaller),
+ * система), используется uid, сохранённый в thread-local (enterAppContext),
  * иначе фильтрация задела бы систему.
  */
 object HookUtil {
@@ -34,18 +34,24 @@ object HookUtil {
         return uid
     }
 
-    /** Сохраняет uid на время вложенного вызова; возвращает предыдущее значение. */
+    /**
+     * Помечает, что проверка сертификата вызвана приложением [uid]
+     * (используется, когда проверка исполняется в самом приложении).
+     */
     @JvmStatic
-    fun pushCaller(uid: Int): Int? {
+    fun enterAppContext(uid: Int): Int? {
         val previous = CALLER.get()
         CALLER.set(uid)
         return previous
     }
 
+    /** Восстанавливает предыдущий контекст после [enterAppContext]. */
     @JvmStatic
-    fun popCaller(previous: Int?) {
+    fun exitAppContext(previous: Int?) {
         if (previous == null) CALLER.remove() else CALLER.set(previous)
     }
+
+
 
     /** Нужно ли этому хуку вмешаться в текущий вызов. */
     @JvmStatic
