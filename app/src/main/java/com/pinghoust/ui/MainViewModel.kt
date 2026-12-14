@@ -115,7 +115,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveHooks(uid: Int, enabledHooks: Set<String>) {
         viewModelScope.launch {
-            val current = settings.targets.toMutableMap()
+            // Актуальные данные из DataStore, а не устаревший кэш combine.
+            val current = repository.current().targets.toMutableMap()
             if (enabledHooks.isEmpty()) current.remove(uid) else current[uid] = enabledHooks
             repository.setTargets(current)
             transient.value = transient.value.copy(editing = null)
@@ -124,7 +125,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeTarget(uid: Int) {
         viewModelScope.launch {
-            val current = settings.targets.toMutableMap()
+            // Актуальные данные из DataStore, а не устаревший кэш combine.
+            val current = repository.current().targets.toMutableMap()
             current.remove(uid)
             repository.setTargets(current)
         }
@@ -137,7 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun clearTargets() {
         viewModelScope.launch {
-            val targets = settings.targets.keys.toList()
+            val targets = repository.current().targets.keys.toList()
             if (targets.isEmpty()) {
                 transient.value = transient.value.copy(
                     snackbar = getApplication<Application>().getString(com.pinghoust.R.string.clear_targets_none),

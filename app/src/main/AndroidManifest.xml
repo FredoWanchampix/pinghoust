@@ -24,6 +24,7 @@
             </intent-filter>
         </activity>
 
+        <!-- Доступ проверяется по uid внутри ConfigProvider: только system_server и сам модуль. -->
         <provider
             android:name=".ConfigProvider"
             android:authorities="com.pinghoust.config"

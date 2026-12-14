@@ -11,8 +11,9 @@ object WebViewHooks {
         try {
             val clazz = Class.forName("android.webkit.WebViewClient", false, cl)
             for (m in clazz.declaredMethods) {
-                val name = m.name
-                if (name != "onReceivedSslError" && name != "onReceivedError") continue
+                // Только SSL-ошибки: onReceivedError не связан с сертификатами,
+                // его глушение скрыло бы от приложения реальные сетевые ошибки.
+                if (m.name != "onReceivedSslError") continue
                 m.isAccessible = true
                 xposed.hook(m).intercept { chain ->
                     if (HookUtil.shouldBypass("webview")) {

@@ -21,6 +21,17 @@ class ConfigProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val ctx = context ?: return null
+        // Проверка вызывающего: провайдер exported, но обслуживает только
+        // system_server (uid 1000), root (0) и сам модуль. Иначе любое
+        // приложение могло бы прочитать цели или подделать статистику.
+        val caller = android.os.Binder.getCallingUid()
+        val allowed = caller == android.os.Process.SYSTEM_UID ||
+            caller == 0 ||
+            caller == android.os.Process.myUid()
+        if (!allowed) {
+            android.util.Log.w("PinGhost", "ConfigProvider: отклонён вызов $method от uid $caller")
+            return null
+        }
         return when (method) {
             METHOD_GET_CONFIG -> Bundle().apply {
                 putStringArray(BUNDLE_TARGETS, com.pinghoust.data.SettingsBridge.readBlocking(ctx))
