@@ -79,17 +79,21 @@ object HookStats {
         val key = hookId + "#" + member
         val short = detail.take(MAX_DETAIL)
         val now = System.currentTimeMillis()
-        val previous = map[key]
-        if (previous != null && !overrides(previous.status, status)) {
-            // Повторная установка того же статуса не раздувает счётчик:
-            // для приложений считаются реальные перехваты вызовов.
-            val count = if (uid != GLOBAL_UID && previous.status == status) previous.count + 1 else previous.count
-            map[key] = Entry(hookId, member, previous.status, previous.detail, now, count)
-            return
+        var changed = false
+        // Атомарное обновление: два потока не потеряют запись и не раздуют счётчик.
+        map.compute(key) { _, previous ->
+            if (previous != null && !overrides(previous.status, status)) {
+                val count = if (uid != GLOBAL_UID && previous.status == status) previous.count + 1 else previous.count
+                Entry(hookId, member, previous.status, previous.detail, now, count)
+            } else {
+                changed = true
+                Entry(hookId, member, status, short, now, 1)
+            }
         }
-        map[key] = Entry(hookId, member, status, short, now, 1)
-        Log.i(TAG, "STATS uid=$uid hook=$hookId member=$member status=${status.name} $short")
-        schedulePublish()
+        if (changed) {
+            Log.i(TAG, "STATS uid=$uid hook=$hookId member=$member status=${status.name} $short")
+            schedulePublish()
+        }
     }
 
     /**
@@ -145,7 +149,7 @@ object HookStats {
     @JvmStatic
     fun isApplied(uid: Int, hookId: String, member: String): Boolean =
         STATS[uid]?.values?.any {
-            it.hookId == hookId && it.member == member && it.status.severity == Severity.SUCCESS
+            it.hookId == hookId && it.member.startsWith(member) && it.status.severity == Severity.SUCCESS
         } == true
 
     /** Сериализация: строки "uid|hookId|status|updatedAt|count|member|detail". */

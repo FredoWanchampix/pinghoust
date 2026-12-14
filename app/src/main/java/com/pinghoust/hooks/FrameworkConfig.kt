@@ -65,7 +65,13 @@ object FrameworkConfig {
         lastLoad = now
         try {
             val snapshot = load()
-            if (snapshot != null) cache = snapshot
+            if (snapshot != null) {
+                cache = snapshot
+            } else {
+                // Конфиг недоступен (провайдер и файл): не держим старые цели,
+                // иначе хуки продолжали бы работать по устаревшим данным.
+                cache = Snapshot.EMPTY
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "reload failed: " + t.message)
         }

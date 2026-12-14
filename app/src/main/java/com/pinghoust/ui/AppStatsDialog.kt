@@ -73,6 +73,8 @@ fun AppStatsScreen(
     var openCategories by rememberSaveable(rows, stateSaver = categoriesSaver) {
         mutableStateOf(listOf<String>())
     }
+    // Статистика могла устареть: при открытии экрана перечитываем её.
+    androidx.compose.runtime.LaunchedEffect(target.uid) { onRefresh() }
 
     Scaffold(
         topBar = {

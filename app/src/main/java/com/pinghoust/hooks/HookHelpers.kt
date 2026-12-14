@@ -74,12 +74,16 @@ object HookHelpers {
         }
     }
 
-    /** "Класс#метод" для статистики. */
+    /** "Класс#метод/число параметров" для статистики: перегрузки не сливаются. */
     @JvmStatic
     fun member(clazz: Class<*>, method: String): String = clazz.name + "#" + method
 
+    @JvmStatic
+    fun member(clazz: Class<*>, method: java.lang.reflect.Method): String =
+        clazz.name + "#" + method.name + "/" + method.parameterCount
+
     private fun hookOne(xposed: XposedInterface, clazz: Class<*>, target: Method, mode: Mode, hookId: String): Boolean {
-        val member = clazz.name + "#" + target.name
+        val member = member(clazz, target)
         return try {
             target.isAccessible = true
             xposed.hook(target).intercept { chain ->
@@ -89,7 +93,11 @@ object HookHelpers {
                     HookStats.markApplied(uid, hookId, member, "")
                     replace(mode, chain.thisObject, target.returnType)
                 } else {
-                    HookStats.record(uid, hookId, member, HookStats.Status.SKIPPED, "uid=" + uid)
+                    // Запись о каждом пропуске была бы шумом на каждом вызове системы:
+                    // фиксируем только первый пропуск для этой пары uid+метод.
+                    if (HookStats.get(uid, hookId)?.member != member) {
+                        HookStats.record(uid, hookId, member, HookStats.Status.SKIPPED, "uid=" + uid)
+                    }
                     chain.proceed()
                 }
             }

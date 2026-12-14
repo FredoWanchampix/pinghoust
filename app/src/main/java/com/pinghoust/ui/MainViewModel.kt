@@ -200,6 +200,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Проверяет свежесть статистики у выбранного приложения:
+     * если последняя запись старше [STALE_MS], обновляет её.
+     */
+    fun ensureFreshStats(now: Long = System.currentTimeMillis()) {
+        val target = transient.value.statsTarget ?: return
+        val latest = stats.value.filter { it.uid == target.uid }.maxOfOrNull { it.updatedAt } ?: 0L
+        if (now - latest > STALE_MS) {
+            loadStats()
+        }
+    }
+
     fun openStats(target: TargetState) {
         loadStats()
         transient.value = transient.value.copy(statsTarget = target)
@@ -219,4 +231,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hooksForCategory(category: HookCatalog.Category): List<HookCatalog.Hook> =
         HookCatalog.all().filter { it.category == category }
+
+    private companion object {
+        /** Через сколько статистика считается устаревшей и перечитывается. */
+        const val STALE_MS = 15_000L
+    }
 }
