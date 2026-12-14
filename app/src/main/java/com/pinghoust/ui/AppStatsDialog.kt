@@ -155,26 +155,24 @@ fun AppStatsScreen(
     }
 }
 
-/** Строка метода на всю ширину: полное имя, статус, причина, время. */
+/** Строка метода на всю ширину: полное имя, причина и статус отдельными строками. */
 @Composable
 private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                row.member,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                row.status.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = statusColor(row.status),
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
+        // Полное имя класса#метода - своей строкой на всю ширину, без соседей.
+        Text(
+            row.member,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // Статус - следующей строкой, чтобы не отнимать ширину у имени.
+        Text(
+            row.status.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = statusColor(row.status),
+        )
         Text(
             (if (isApp) stringResource(R.string.stats_source_app) else stringResource(R.string.stats_source_system))
                 + " · " + reasonText(row) + " · " + metaText(row),
