@@ -2,6 +2,7 @@ package com.pinghoust.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,6 +84,20 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
+    val statsTarget = state.statsTarget
+    if (statsTarget != null) {
+        // Полноэкранный режим: свой Scaffold, никакой нижней навигации и чужого top bar.
+        // Системный Back закрывает экран статистики (Predictive Back через OnBackPressedDispatcher).
+        BackHandler(enabled = true) { viewModel.closeStats() }
+        AppStatsScreen(
+            target = statsTarget,
+            rows = state.stats,
+            onRefresh = viewModel::loadStats,
+            onBack = viewModel::closeStats,
+        )
+        return
+    }
+
     Scaffold(
         topBar = { CenterAlignedTopAppBar(title = { Text("PinGhost 0.0.0.6") }) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -113,15 +128,7 @@ fun MainScreen(viewModel: MainViewModel) {
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            if (state.statsTarget != null) {
-                // Экран статистики занимает всё место: список и настройки скрыты.
-                AppStatsScreen(
-                    target = state.statsTarget,
-                    rows = state.stats,
-                    onRefresh = viewModel::loadStats,
-                    onBack = viewModel::closeStats,
-                )
-            } else when (tab) {
+            when (tab) {
                 0 -> TargetsScreen(viewModel, state)
                 else -> SettingsScreen(viewModel, state)
             }
