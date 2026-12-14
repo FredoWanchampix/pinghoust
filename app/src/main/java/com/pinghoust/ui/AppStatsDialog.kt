@@ -1,5 +1,6 @@
 package com.pinghoust.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,10 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,10 +29,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,7 +64,10 @@ fun AppStatsScreen(
     val hookIds = (target.enabledHooks + appRows.map { it.hookId } + systemRows.map { it.hookId })
         .sorted()
         .distinct()
-    var openCategories by remember(rows) { mutableStateOf(emptySet<String>()) }
+    // rememberSaveable: раскрытые категории переживают поворот экрана.
+    var openCategories by rememberSaveable(rows) { mutableStateOf(listOf<String>()) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         topBar = {
@@ -160,12 +167,18 @@ fun AppStatsScreen(
 private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        // Полное имя класса#метода - своей строкой на всю ширину, без соседей.
+        // Полное имя класса#метода - своей строкой; нажатие копирует его целиком.
         Text(
             row.member,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    clipboard.setText(AnnotatedString(row.member))
+                    Toast.makeText(context, R.string.stats_copied, Toast.LENGTH_SHORT).show()
+                },
         )
         // Статус - следующей строкой, чтобы не отнимать ширину у имени.
         Text(

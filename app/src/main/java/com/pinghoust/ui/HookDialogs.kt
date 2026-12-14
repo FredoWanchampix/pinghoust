@@ -37,7 +37,8 @@ fun HookEditorDialog(
     onDismiss: () -> Unit,
     onSave: (Set<String>) -> Unit,
 ) {
-    var enabled by remember(target.uid) { mutableStateOf(target.enabledHooks) }
+    // rememberSaveable: раскрытые категории и включённые хуки переживают поворот экрана.
+    var enabled by rememberSaveable(target.uid) { mutableStateOf(target.enabledHooks.toList()) }
     val all = HookCatalog.all()
 
     AlertDialog(
@@ -52,10 +53,10 @@ fun HookEditorDialog(
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        TextButton(onClick = { enabled = all.map { it.id }.toSet() }) {
+                        TextButton(onClick = { enabled = all.map { it.id } }) {
                             Text(stringResource(R.string.enable_all))
                         }
-                        TextButton(onClick = { enabled = emptySet() }) {
+                        TextButton(onClick = { enabled = emptyList() }) {
                             Text(stringResource(R.string.disable_all))
                         }
                     }
@@ -96,7 +97,7 @@ fun HookEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(enabled) }) { Text(stringResource(R.string.save)) }
+            TextButton(onClick = { onSave(enabled.toSet()) }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

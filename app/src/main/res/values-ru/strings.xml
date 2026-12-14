@@ -55,6 +55,7 @@
     <string name="stats_reason_error">ошибка при установке хука</string>
     <string name="stats_reason_covered">абстрактный метод покрыт хуком вызывающего класса</string>
     <string name="stats_reason_not_covered">абстрактный метод не покрыт: хука на вызывающем классе нет</string>
+    <string name="stats_copied">Имя метода скопировано</string>
     <string name="stats_for_app">Записей по приложению: %1$d</string>
     <string name="stats_show">Показать</string>
     <string name="stats_hide">Скрыть</string>
