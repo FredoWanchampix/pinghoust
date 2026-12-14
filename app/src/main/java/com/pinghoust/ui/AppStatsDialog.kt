@@ -65,9 +65,14 @@ fun AppStatsScreen(
         .sorted()
         .distinct()
     // rememberSaveable: раскрытые категории переживают поворот экрана.
-    var openCategories by rememberSaveable(rows) { mutableStateOf(listOf<String>()) }
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val context = androidx.compose.ui.platform.LocalContext.current
+    // listSaver: List<String> не сохраняется rememberSaveable по умолчанию.
+    val categoriesSaver = androidx.compose.runtime.saveable.listSaver<List<String>, String>(
+        save = { it },
+        restore = { it },
+    )
+    var openCategories by rememberSaveable(rows, saver = categoriesSaver) {
+        mutableStateOf(listOf<String>())
+    }
 
     Scaffold(
         topBar = {
@@ -165,6 +170,8 @@ fun AppStatsScreen(
 /** Строка метода на всю ширину: полное имя, причина и статус отдельными строками. */
 @Composable
 private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         // Полное имя класса#метода - своей строкой; нажатие копирует его целиком.
@@ -177,7 +184,7 @@ private fun MethodRow(row: HookStatsReader.Row, isApp: Boolean) {
                 .fillMaxWidth()
                 .clickable {
                     clipboard.setText(AnnotatedString(row.member))
-                    Toast.makeText(context, R.string.stats_copied, Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, R.string.stats_copied, android.widget.Toast.LENGTH_SHORT).show()
                 },
         )
         // Статус - следующей строкой, чтобы не отнимать ширину у имени.

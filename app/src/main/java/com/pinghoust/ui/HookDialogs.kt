@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,15 @@ fun HookEditorDialog(
     onSave: (Set<String>) -> Unit,
 ) {
     // rememberSaveable: раскрытые категории и включённые хуки переживают поворот экрана.
-    var enabled by rememberSaveable(target.uid) { mutableStateOf(target.enabledHooks.toList()) }
+    // rememberSaveable: выбранные хуки переживают поворот экрана.
+    // List<String> сохраняется через listSaver (Set и List не сериализуются по умолчанию).
+    val hooksSaver = androidx.compose.runtime.saveable.listSaver<List<String>, String>(
+        save = { it },
+        restore = { it },
+    )
+    var enabled by rememberSaveable(target.uid, saver = hooksSaver) {
+        mutableStateOf(target.enabledHooks.toList())
+    }
     val all = HookCatalog.all()
 
     AlertDialog(
