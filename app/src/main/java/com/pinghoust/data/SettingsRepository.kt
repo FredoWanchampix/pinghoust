@@ -35,7 +35,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
-        AppSettings(
+        val parsed = AppSettings(
             themeVariant = runCatching { ThemeVariant.valueOf(prefs[KEY_THEME_VARIANT] ?: "") }
                 .getOrDefault(ThemeVariant.DYNAMIC),
             themeMode = runCatching { ThemeMode.valueOf(prefs[KEY_THEME_MODE] ?: "") }
@@ -43,6 +43,9 @@ class SettingsRepository(private val context: Context) {
             language = prefs[KEY_LANGUAGE] ?: "",
             targets = parseTargets(prefs[KEY_TARGETS].orEmpty()),
         )
+        // Держим синхронный снимок для ContentProvider в актуальном состоянии.
+        SettingsBridge.update(parsed.targets)
+        parsed
     }
 
     suspend fun setThemeVariant(variant: ThemeVariant) {
