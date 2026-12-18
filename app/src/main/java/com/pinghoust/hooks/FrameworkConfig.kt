@@ -91,13 +91,7 @@ object FrameworkConfig {
                 Log.w(TAG, "config: no context")
                 return null
             }
-            // ContentResolver.call() берёт имя вызывающего пакета из extras
-            // (ключ android:remote_calling_package). Модуль в процессе Mixium
-            // числится как пакет android, а uid у него - uid Mixium, поэтому
-            // передаём настоящий пакет процесса: пакет соответствует uid.
-            val extras = Bundle()
-            extras.putString("android:remote_calling_package", context.packageName)
-            val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, extras)
+            val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null)
                 ?: run {
                     Log.w(TAG, "config: provider returned null")
                     return null

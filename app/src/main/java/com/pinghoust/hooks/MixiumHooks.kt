@@ -1,7 +1,5 @@
 package com.pinghoust.hooks
 
-import android.content.Context
-import android.os.Binder
 import android.util.Log
 import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
@@ -37,7 +35,6 @@ object MixiumHooks {
             Log.w(TAG, "Mixium: dex paths are empty")
             return handles
         }
-        val enabled = isEnabled()
 
         // y2.e(MainActivity) -> t1: единственная точка сбора всех детектов.
         val shieldTargets = DexTargets.findMethods(
@@ -59,10 +56,6 @@ object MixiumHooks {
                 Log.w(TAG, "Mixium: no method for " + target.key() + ": " + t.message)
                 continue
             }
-            if (!enabled) {
-                Log.i(TAG, "Mixium: хук выключен в настройках, метод не перехватывается: " + target.key())
-                continue
-            }
             val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.REPLACE, HOOK_ID) { _ ->
                 Log.i(TAG, "Mixium: y2.e -> пустой результат (" + target.key() + ")")
                 emptyShieldResult(method.returnType.name, cl)
@@ -78,32 +71,16 @@ object MixiumHooks {
             names = listOf("j"),
         )
         Log.i(TAG, "Mixium guard targets: " + guardTargets.size)
-        if (enabled) {
-            for (target in guardTargets) {
-                val method = try {
-                    target.method.getMethodInstance(cl)
-                } catch (t: Throwable) {
-                    continue
-                }
-                val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_TRUE, HOOK_ID)
-                if (handle != null) handles.add(handle)
+        for (target in guardTargets) {
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                continue
             }
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_TRUE, HOOK_ID)
+            if (handle != null) handles.add(handle)
         }
         return handles
-    }
-
-    /**
-     * Включён ли обход. Два условия сразу:
-     *  1. Mixium в объявленной области фреймворка (иначе этот код в его
-     *     процессе вообще не выполняется);
-     *  2. хук mixium включён для uid в интерфейсе модуля.
-     * По умолчанию НЕ включён: пользователь сам выбирает хуки для приложения.
-     */
-    private fun isEnabled(): Boolean {
-        val uid = android.os.Process.myUid()
-        val enabled = FrameworkConfig.isEnabled(uid, HOOK_ID)
-        Log.i(TAG, "Mixium: uid=" + uid + " hook=" + HOOK_ID + " enabled=" + enabled)
-        return enabled
     }
 
     /**
