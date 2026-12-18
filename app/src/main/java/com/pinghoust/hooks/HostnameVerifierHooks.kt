@@ -6,12 +6,10 @@ import io.github.libxposed.api.XposedInterface
 /**
  * Хуки на проверку имени хоста: verify() всегда true.
  *
- * Имена методов verify во фреймворке стабильны, поэтому DexKit ищет методы
- * именно с этими именами и сигнатурами в dex, а не по жёсткому списку классов.
- * Не javax.net.ssl.HostnameVerifier: это интерфейс, его verify() абстрактный.
- *
- * ВАЖНО: без ограничения по именам матчер задел бы все методы
- * (String) -> boolean во фреймворке и сломал бы system_server.
+ * Цели находятся DexKit по ИНТЕРФЕЙСУ: javax.net.ssl.HostnameVerifier
+ * реализуют все проверки имени хоста (Conscrypt, OkHttp, TrustKit, ...),
+ * и имена классов могут быть любыми. По имени метода отбирать нельзя:
+ * verify(String) есть и у проверки подписи (bouncycastle), это ложные цели.
  */
 object HostnameVerifierHooks {
 
@@ -21,30 +19,18 @@ object HostnameVerifierHooks {
     fun install(xposed: XposedInterface, cl: ClassLoader) {
         val dexPaths = HookHelpers.dexPathsOf(cl)
         if (dexPaths.isEmpty()) return
-        for (target in DexTargets.findMethods(
+        for (target in DexTargets.findMethodsImplementing(
             dexPaths, HOOK_ID,
-            paramTypes = listOf("java.lang.String", "javax.net.ssl.SSLSession"),
+            interfaceName = "javax.net.ssl.HostnameVerifier",
             names = listOf("verify"),
         )) {
-            hookTarget(xposed, cl, target)
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+                continue
+            }
+            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_TRUE, HOOK_ID)
         }
-        for (target in DexTargets.findMethods(
-            dexPaths, HOOK_ID + ":host",
-            paramTypes = listOf("java.lang.String"),
-            returnType = "boolean",
-            names = listOf("verify"),
-        )) {
-            hookTarget(xposed, cl, target)
-        }
-    }
-
-    private fun hookTarget(xposed: XposedInterface, cl: ClassLoader, target: DexTargets.Target) {
-        val method = try {
-            target.method.getMethodInstance(cl)
-        } catch (t: Throwable) {
-            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
-            return
-        }
-        HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_TRUE, HOOK_ID)
     }
 }

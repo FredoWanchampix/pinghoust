@@ -136,6 +136,39 @@ object DexTargets {
         return result
     }
 
+    /**
+     * Не-abstract методы классов, реализующих интерфейс [interfaceName]
+     * (например javax.net.ssl.HostnameVerifier), с именами из [names].
+     */
+    fun findMethodsImplementing(
+        paths: List<String>,
+        label: String,
+        interfaceName: String,
+        names: List<String>,
+    ): List<Target> {
+        val key = paths.joinToString(";") + "|" + label + "|iface|" + interfaceName + "|" + names.joinToString(",")
+        synchronized(cache) { cache[key] }?.let { return it }
+
+        val result = DexKitSession.use(paths) { bridge ->
+            val classes = bridge.findClass(
+                FindClass.create().matcher(
+                    ClassMatcher.create().interfaces {
+                        add(ClassMatcher.create().className(interfaceName))
+                    }
+                )
+            )
+            classes.flatMap { classData ->
+                classData.methods
+                    .filter { m -> !Modifier.isAbstract(m.modifiers) && names.contains(m.name) }
+                    .map { m -> Target(m, label) }
+            }
+        }
+
+        Log.i(TAG, "dex targets [" + label + "]: " + result.size + " of " + result.map { it.key() }.take(20))
+        synchronized(cache) { cache[key] = result }
+        return result
+    }
+
     /** Сбрасывает кэш (после обновления APK или hot reload). */
     fun clear() {
         synchronized(cache) { cache.clear() }

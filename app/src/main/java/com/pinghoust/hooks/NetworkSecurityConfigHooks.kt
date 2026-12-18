@@ -8,7 +8,10 @@ import io.github.libxposed.api.XposedInterface
  *  - NetworkSecurityConfig: разрешение cleartext;
  *  - NetworkSecurityPolicy: разрешение cleartext и отключение Certificate Transparency.
  *
- * Цели находятся DexKit по строкам и сигнатурам внутри dex, а не по именам классов.
+ * Цели находятся DexKit по ИМЕНИ метода и сигнатуре, без требования строк
+ * внутри тела: имена методов фреймворка стабильны, а строки с именем своего
+ * класса метод может не содержать (NetworkSecurityConfig#isCleartextTrafficPermitted
+ * строки "NetworkSecurityConfig" в теле не имеет).
  *
  * Пины НЕ чистятся мутацией объекта конфигурации: NetworkSecurityConfig в
  * system_server может быть общим кэшированным объектом, и изменение его полей
@@ -28,8 +31,6 @@ object NetworkSecurityConfigHooks {
         // NetworkSecurityConfig.isCleartextTrafficPermitted(...)
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID_CONFIG,
-            paramTypes = emptyList(),
-            strings = listOf("NetworkSecurityConfig"),
             returnType = "boolean",
             names = listOf("isCleartextTrafficPermitted"),
         )) {
@@ -39,8 +40,6 @@ object NetworkSecurityConfigHooks {
         // NetworkSecurityPolicy.isCleartextTrafficPermitted(...)
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID_POLICY + ":cleartext",
-            paramTypes = emptyList(),
-            strings = listOf("NetworkSecurityPolicy"),
             returnType = "boolean",
             names = listOf("isCleartextTrafficPermitted"),
         )) {
@@ -50,8 +49,6 @@ object NetworkSecurityConfigHooks {
         // NetworkSecurityPolicy.isCertificateTransparencyVerificationRequired(...)
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID_POLICY + ":ct",
-            paramTypes = emptyList(),
-            strings = listOf("CertificateTransparency"),
             returnType = "boolean",
             names = listOf("isCertificateTransparencyVerificationRequired"),
         )) {
