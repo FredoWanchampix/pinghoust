@@ -1,22 +1,27 @@
 package com.pinghoust.dex
 
 import android.util.Log
+import org.luckypray.dexkit.query.FindClass
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.StringMatchType
+import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Modifier
 
 /**
  * Поиск целей в dex по ПРИЗНАКАМ, а не по именам: имена классов и методов
- * обфусцируются и меняются в каждой версии, а строки, сигнатуры, вызовы
+ * обфусцируются и меняются в каждой версии, а сигнатуры, строки, вызовы
  * и модификаторы остаются.
+ *
+ * ВАЖНО о usingStrings: несколько строк в DexKit означают «ВСЕ строки
+ * в одном методе» (логика AND, проверено по исходникам Core/dexkit/
+ * dex_item_matcher.cpp), а не «любая из». Поэтому для широких наборов
+ * строк используйте [findClassesUsingStrings] (класс ссылается хотя бы на одну)
+ * и уже внутри найденных классов ищите методы.
  *
  * Возвращаются MethodData: из них получается реальный java.lang.reflect.Method
  * через getMethodInstance(classLoader).
- *
- * Результаты кэшируются на время жизни моста: system_server разбирает свой dex
- * один раз, повторные запросы (hot reload) берут готовый список.
  */
 object DexTargets {
 
@@ -31,14 +36,17 @@ object DexTargets {
     private val cache = HashMap<String, List<Target>>()
 
     /**
-     * Методы с заданными типами параметров, которые обращаются к строкам
-     * [strings] (в самом методе) и, если задан [invokes], вызывают методы,
-     * чьи имена начинаются с него.
+     * Методы, подходящие под признаки:
+     * @param paramTypes типы параметров (если заданы);
+     * @param strings строки, которые метод использует (все сразу);
+     * @param invokes имена вызываемых методов (начало имени);
+     * @param returnType тип возврата;
+     * @param names точные имена методов (если заданы, остальные отбрасываются).
      */
     fun findMethods(
         paths: List<String>,
         label: String,
-        paramTypes: List<String>,
+        paramTypes: List<String> = emptyList(),
         strings: List<String> = emptyList(),
         invokes: List<String> = emptyList(),
         returnType: String? = null,
@@ -75,9 +83,55 @@ object DexTargets {
                 (includeAbstract || !Modifier.isAbstract(m.modifiers)) &&
                     (names.isEmpty() || names.contains(m.name))
             }.map { Target(it, label) }
-        } ?: emptyList()
+        }
 
-        Log.i(TAG, "dex targets [$label]: " + result.size + " of " + result.map { it.key() }.take(20))
+        Log.i(TAG, "dex targets [" + label + "]: " + result.size + " of " + result.map { it.key() }.take(20))
+        synchronized(cache) { cache[key] = result }
+        return result
+    }
+
+    /**
+     * Классы, в которых хотя бы одна из строк [strings] встречается, и в них
+     * методы с типами параметров [paramTypes].
+     *
+     * Семантика строк DexKit (AND) обходится раздельными запросами: класс
+     * ищется по каждой строке отдельно, результаты объединяются.
+     */
+    fun findMethodsInClassesUsingStrings(
+        paths: List<String>,
+        label: String,
+        strings: List<String>,
+        paramTypes: List<String>,
+    ): List<Target> {
+        val key = paths.joinToString(";") + "|" + label + "|class|" +
+            strings.joinToString(",") + "|" + paramTypes.joinToString(",")
+        synchronized(cache) { cache[key] }?.let { return it }
+
+        val result = DexKitSession.use(paths) { bridge ->
+            val found = LinkedHashMap<String, MethodData>()
+            for (string in strings) {
+                try {
+                    val classes = bridge.findClass(
+                        FindClass.create().matcher(
+                            ClassMatcher.create()
+                                .usingStrings(listOf(string), StringMatchType.Contains)
+                        )
+                    )
+                    for (classData in classes) {
+                        for (m in classData.methods) {
+                            if (Modifier.isAbstract(m.modifiers) || m.isConstructor) continue
+                            if (m.paramTypeNames.map { it.replace('/', '.') } != paramTypes) continue
+                            found[m.className + "#" + m.name + "/" + m.paramCount] = m
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "class query failed for [" + string + "]: " + t.message)
+                }
+            }
+            found.values.toList().map { Target(it, label) }
+        }
+
+        Log.i(TAG, "dex targets [" + label + "]: " + result.size + " of " + result.map { it.key() }.take(20))
         synchronized(cache) { cache[key] = result }
         return result
     }
