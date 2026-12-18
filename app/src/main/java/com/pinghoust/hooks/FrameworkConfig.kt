@@ -83,7 +83,13 @@ object FrameworkConfig {
         return try {
             val activityThreadClass = Class.forName("android.app.ActivityThread")
             val thread = activityThreadClass.getMethod("currentActivityThread").invoke(null) ?: return null
-            val context = activityThreadClass.getMethod("getSystemContext").invoke(thread) as Context? ?: return null
+            // В system_server есть getSystemContext(), в процессе приложения
+            // (Mixium) он пуст: там работает собственный контекст приложения.
+            var context = activityThreadClass.getMethod("getSystemContext").invoke(thread) as Context?
+            if (context == null) {
+                context = activityThreadClass.getMethod("currentApplication").invoke(null) as Context?
+            }
+            if (context == null) return null
             val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null) ?: return null
             parse(bundle.getStringArray(BUNDLE_TARGETS))
         } catch (t: Throwable) {
