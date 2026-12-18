@@ -120,8 +120,11 @@ object MixiumHooks {
                 return null
             }
             val returnType = Class.forName(returnTypeName, false, cl)
-            val hasBool = returnType.methods.any { it.returnType == Boolean::class.javaPrimitiveType }
-            val hasList = returnType.methods.any { java.util.List::class.java.isAssignableFrom(it.returnType) }
+            // Поля, не только методы: у t1 признак хранится в public final a (boolean)
+            // и b (ArrayList), геттеров у него нет.
+            val members = returnType.declaredFields.map { it.type } + returnType.methods.map { it.returnType }
+            val hasBool = members.any { it == Boolean::class.javaPrimitiveType }
+            val hasList = members.any { java.util.List::class.java.isAssignableFrom(it) }
             if (!hasBool || !hasList) return null
             val ctor = returnType.declaredConstructors.firstOrNull { c ->
                 c.parameterTypes.size == 2 &&
