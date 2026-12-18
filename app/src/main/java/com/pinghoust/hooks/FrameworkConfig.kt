@@ -59,6 +59,13 @@ object FrameworkConfig {
         return cache.isEnabled(uid, hookId)
     }
 
+    /** Есть ли для uid запись в настройках (пользователь его настраивал). */
+    @JvmStatic
+    fun hasTarget(uid: Int): Boolean {
+        reloadIfStale()
+        return cache.enabled.containsKey(uid)
+    }
+
     private fun reloadIfStale() {
         val now = System.currentTimeMillis()
         if (now - lastLoad < RELOAD_INTERVAL_MS) return
