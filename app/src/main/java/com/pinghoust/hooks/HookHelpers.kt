@@ -41,6 +41,48 @@ object HookHelpers {
     @JvmStatic
     fun dexPathsOf(classLoader: ClassLoader): List<String> {
         val result = LinkedHashSet<String>()
+        // 1. Загрузчик модуля и его родители.
+        addFromClassLoader(classLoader, result)
+        // 2. Загрузчик класса фреймворка: в system_server это BootClassLoader,
+        //    через который загружены все фреймворковые jar.
+        try {
+            val boot = Class.forName("javax.net.ssl.SSLContext", false, null).classLoader
+            if (boot != null) addFromClassLoader(boot, result)
+        } catch (t: Throwable) {
+            Log.w(TAG, "boot class loader failed: " + t.message)
+        }
+        // 3. Переменные окружения процесса: system_server получает свои jar
+        //    через BOOTCLASSPATH и SYSTEMSERVERCLASSPATH.
+        for (env in arrayOf("BOOTCLASSPATH", "SYSTEMSERVERCLASSPATH", "CLASSPATH")) {
+            try {
+                for (path in System.getenv(env).orEmpty().split(File.pathSeparator)) {
+                    if (isDexPath(path)) result.add(path)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "dexPathsOf via " + env + " failed: " + t.message)
+            }
+        }
+        // 4. Свойство java.class.path (на Android обычно пустое).
+        try {
+            for (path in System.getProperty("java.class.path").orEmpty().split(File.pathSeparator)) {
+                if (isDexPath(path)) result.add(path)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "dexPathsOf via java.class.path failed: " + t.message)
+        }
+        // Порядок важен: DexKitSession останавливается на первом файле с непустым
+        // результатом, поэтому вероятные файлы проверяются первыми, и сотни
+        // остальных jar не открываются зря (память и время в system_server).
+        val priority = listOf("conscrypt", "framework.jar", "services.jar", "framework-connectivity")
+        val ordered = result.sortedBy { path ->
+            val idx = priority.indexOfFirst { path.contains(it) }
+            if (idx < 0) priority.size else idx
+        }
+        Log.i(TAG, "dex paths: " + ordered.size + " " + ordered.take(12))
+        return ordered
+    }
+
+    private fun addFromClassLoader(classLoader: ClassLoader, result: MutableSet<String>) {
         try {
             // pathList объявлено в BaseDexClassLoader, а не в ClassLoader:
             // getDeclaredField ищет только в самом классе, поэтому идём по иерархии.
@@ -54,43 +96,28 @@ object HookHelpers {
                 }
                 cls = cls.superclass
             }
-            if (pathListField != null) {
-                pathListField.isAccessible = true
-                val pathList = pathListField.get(classLoader)
-                if (pathList != null) {
-                    val dexElementsField = pathList.javaClass.getDeclaredField("dexElements")
-                    dexElementsField.isAccessible = true
-                    val elements = dexElementsField.get(pathList) as? Array<*>
-                    if (elements != null) {
-                        for (element in elements) {
-                            if (element == null) continue
-                            val fileField = element.javaClass.getDeclaredField("path")
-                            fileField.isAccessible = true
-                            // В разных версиях ART поле path - это String или java.io.File.
-                            val raw = fileField.get(element)
-                            val path = when (raw) {
-                                is String -> raw
-                                is java.io.File -> raw.absolutePath
-                                else -> raw?.toString()
-                            }
-                            if (isDexPath(path)) result.add(path!!)
-                        }
-                    }
+            if (pathListField == null) return
+            pathListField.isAccessible = true
+            val pathList = pathListField.get(classLoader) ?: return
+            val dexElementsField = pathList.javaClass.getDeclaredField("dexElements")
+            dexElementsField.isAccessible = true
+            val elements = dexElementsField.get(pathList) as? Array<*> ?: return
+            for (element in elements) {
+                if (element == null) continue
+                val fileField = element.javaClass.getDeclaredField("path")
+                fileField.isAccessible = true
+                // В разных версиях ART поле path - это String или java.io.File.
+                val raw = fileField.get(element)
+                val path = when (raw) {
+                    is String -> raw
+                    is java.io.File -> raw.absolutePath
+                    else -> raw?.toString()
                 }
+                if (isDexPath(path)) result.add(path!!)
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "dexPathsOf via class loader failed: " + t.javaClass.simpleName + ": " + t.message)
+            Log.w(TAG, "addFromClassLoader failed for " + classLoader.javaClass.name + ": " + t.javaClass.simpleName + ": " + t.message)
         }
-        // Запасной путь: java.class.path system_server содержит все фреймворковые jar.
-        try {
-            for (path in System.getProperty("java.class.path").orEmpty().split(File.pathSeparator)) {
-                if (isDexPath(path)) result.add(path)
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "dexPathsOf via java.class.path failed: " + t.message)
-        }
-        Log.i(TAG, "dex paths: " + result.size + " " + result)
-        return result.toList()
     }
 
     private fun isDexPath(path: String?): Boolean =
