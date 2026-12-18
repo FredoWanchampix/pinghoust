@@ -33,7 +33,8 @@ object FrameworkConfig {
     private val PREFS_PATHS = arrayOf(
         "/data/user/0/com.pinghoust/files/datastore/pinghoust_settings.preferences_pb",
         "/data/data/com.pinghoust/files/datastore/pinghoust_settings.preferences_pb",
-    )
+
+
 
     @Volatile
     private var cache: Snapshot = Snapshot.EMPTY
