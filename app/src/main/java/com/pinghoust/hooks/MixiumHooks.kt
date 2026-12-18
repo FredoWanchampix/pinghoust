@@ -47,6 +47,12 @@ object MixiumHooks {
         )
         Log.i(TAG, "Mixium shield targets: " + shieldTargets.size)
         for (target in shieldTargets) {
+            // Параметр MainActivity встречается и у других методов: берём только
+            // те, что возвращают структуру результата проверки (boolean + List).
+            if (emptyShieldResult(target.method.returnTypeName) == null) {
+                Log.i(TAG, "Mixium: пропущен " + target.key() + " (не результат проверки)")
+                continue
+            }
             val method = try {
                 target.method.getMethodInstance(cl)
             } catch (t: Throwable) {
@@ -59,7 +65,7 @@ object MixiumHooks {
             }
             val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.REPLACE, HOOK_ID) { _ ->
                 Log.i(TAG, "Mixium: y2.e -> пустой результат (" + target.key() + ")")
-                emptyShieldResult(method.returnType)
+                emptyShieldResult(method.returnType.name)
             }
             if (handle != null) handles.add(handle)
         }
@@ -97,9 +103,10 @@ object MixiumHooks {
         return enabled
     }
 
-    /** Пустой результат проверки: t1(false, new ArrayList()) без знания конструктора. */
-    private fun emptyShieldResult(returnType: Class<*>): Any? {
+    /** Пустой результат проверки: t1(false, new ArrayList()) без знания имени класса. */
+    private fun emptyShieldResult(returnTypeName: String): Any? {
         return try {
+            val returnType = Class.forName(returnTypeName, false, javaClass.classLoader)
             val ctor = returnType.declaredConstructors.firstOrNull { c ->
                 c.parameterTypes.size == 2 &&
                     c.parameterTypes[0] == Boolean::class.javaPrimitiveType &&
