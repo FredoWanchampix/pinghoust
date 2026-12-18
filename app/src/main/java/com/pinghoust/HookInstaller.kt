@@ -2,6 +2,7 @@ package com.pinghoust
 
 import android.util.Log
 import com.pinghoust.dex.DexKitSession
+import com.pinghoust.dex.DexTargets
 import com.pinghoust.hooks.ApacheHttpHooks
 import com.pinghoust.hooks.CertificatePinnerHooks
 import com.pinghoust.hooks.ConscryptHooks
@@ -45,6 +46,7 @@ object HookInstaller {
         }
         handles.clear()
         DexKitSession.close()
+        DexTargets.clear()
         installed = false
     }
 

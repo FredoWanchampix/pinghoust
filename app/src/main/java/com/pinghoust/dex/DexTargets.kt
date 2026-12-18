@@ -1,70 +1,126 @@
 package com.pinghoust.dex
 
 import android.util.Log
-import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.FindClass
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.StringMatchType
+import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
+import org.luckypray.dexkit.result.ClassData
 import org.luckypray.dexkit.result.MethodData
+import java.lang.reflect.Modifier
 
 /**
- * Поиск целей в dex приложения по ПРИЗНАКАМ, а не по именам: имена классов
- * и методов обфусцируются и меняются в каждой версии, а строки, сигнатуры,
- * вызовы и модификаторы остаются.
+ * Поиск целей в dex по ПРИЗНАКАМ, а не по именам: имена классов и методов
+ * обфусцируются и меняются в каждой версии, а строки, сигнатуры, вызовы
+ * и модификаторы остаются.
  *
  * Возвращаются MethodData: из них получается реальный java.lang.reflect.Method
  * через getMethodInstance(classLoader).
+ *
+ * Результаты кэшируются на время жизни моста: system_server разбирает свой dex
+ * один раз, повторные запросы (hot reload) берут готовый список.
  */
 object DexTargets {
 
     private const val TAG = "PinGhost"
 
-    /** Метод, который проверяет цепочку сертификатов. */
+    /** Метод, который нашёлся в dex по признакам. */
     class Target(val method: MethodData, val where: String) {
         fun key(): String = method.className + "#" + method.name + "/" + method.paramCount
         override fun toString(): String = key() + " (" + where + ")"
     }
 
-    /** Строки, которые встречаются в коде проверки доверия сертификатам. */
-    private val TRUST_STRINGS = listOf(
-        "X509TrustManager", "TrustManagerImpl", "checkServerTrusted",
-        "verifyCertificateChain", "AndroidCAStore",
-    )
+    private val cache = HashMap<String, List<Target>>()
 
     /**
-     * Методы, принимающие цепочку сертификатов и строку authType:
-     * это checkServerTrusted/checkClientTrusted в любой реализации,
-     * включая обфусцированную.
+     * Методы с заданными типами параметров, которые обращаются к строкам
+     * [strings] (в самом методе) и, если задан [invokes], вызывают методы,
+     * чьи имена начинаются с него.
      */
-    fun findTrustChecks(apkPath: String): List<Target> = query(apkPath, "trust") { bridge ->
-        val methods = bridge.findMethod(
-            FindMethod.create().matcher(
-                MethodMatcher.create()
-                    .paramTypes("java.security.cert.X509Certificate[]", "java.lang.String")
-                    .usingStrings(TRUST_STRINGS, StringMatchType.Contains)
-            )
-        )
-        methods.map { Target(it, "trust") }
-    }
+    fun findMethods(
+        apkPath: String,
+        label: String,
+        paramTypes: List<String>,
+        strings: List<String> = emptyList(),
+        invokes: List<String> = emptyList(),
+        returnType: String? = null,
+        includeAbstract: Boolean = false,
+        names: List<String> = emptyList(),
+    ): List<Target> {
+        val key = buildString {
+            append(apkPath).append('|').append(label).append('|')
+            append(paramTypes.joinToString(",")).append('|')
+            append(strings.joinToString(",")).append('|')
+            append(invokes.joinToString(",")).append('|')
+            append(returnType).append('|').append(includeAbstract).append('|')
+            append(names.joinToString(","))
+        }
+        synchronized(cache) { cache[key] }?.let { return it }
 
-    /**
-     * Методы, вызывающие проверку цепочки (verifyCertificateChain и подобные).
-     */
-    fun findChainVerifiers(apkPath: String): List<Target> = query(apkPath, "chain") { bridge ->
-        val methods = bridge.findMethod(
-            FindMethod.create().matcher(
-                MethodMatcher.create()
-                    .addInvoke {
-                        name("verifyCertificateChain")
+        val result = DexKitSession.use(apkPath) { bridge ->
+            bridge.findMethod(
+                FindMethod.create().matcher(
+                    MethodMatcher.create().apply {
+                        if (paramTypes.isNotEmpty()) paramTypes(paramTypes.toTypedArray())
+                        if (strings.isNotEmpty()) usingStrings(strings, StringMatchType.Contains)
+                        if (returnType != null) this.returnType(returnType)
+                        for (name in invokes) {
+                            addInvoke {
+                                this.name(name, StringMatchType.StartsWith)
+                            }
+                        }
                     }
-            )
-        )
-        methods.map { Target(it, "chain") }
+                )
+            ).filter { m ->
+                (includeAbstract || !Modifier.isAbstract(m.modifiers)) &&
+                    (names.isEmpty() || names.contains(m.name))
+            }.map { Target(it, label) }
+        } ?: emptyList()
+
+        Log.i(TAG, "dex targets [$label]: " + result.size + " of " + result.map { it.key() }.take(20))
+        synchronized(cache) { cache[key] = result }
+        return result
     }
 
-    private fun query(apkPath: String, label: String, block: (DexKitBridge) -> List<Target>): List<Target> {
-        val result = DexKitSession.use(apkPath, block)
-        Log.i(TAG, "dex targets [$label]: " + (result?.size ?: -1))
-        return result ?: emptyList()
+    /**
+     * Классы, в которых есть методы с заданными [paramTypes] и которые
+     * используют [strings]: возвращает все не-abstract методы таких классов.
+     */
+    fun findMethodsInClassesUsingStrings(
+        apkPath: String,
+        label: String,
+        strings: List<String>,
+        paramTypes: List<String>,
+    ): List<Target> {
+        val key = apkPath + '|' + label + '|class|' + strings.joinToString(",") + '|' + paramTypes.joinToString(",")
+        synchronized(cache) { cache[key] }?.let { return it }
+
+        val result = DexKitSession.use(apkPath) { bridge ->
+            val classes: List<ClassData> = bridge.findClass(
+                FindClass.create().matcher(
+                    ClassMatcher.create()
+                        .usingStrings(strings, StringMatchType.Contains)
+                        .methods {
+                            add(MethodMatcher.create().paramTypes(paramTypes))
+                        }
+                )
+            )
+            classes.flatMap { classData ->
+                classData.methods
+                    .filter { m -> !Modifier.isAbstract(m.modifiers) && !m.isConstructor }
+                    .filter { m -> m.paramTypeNames.map { it.replace('/', '.') } == paramTypes }
+                    .map { m -> Target(m, label) }
+            }
+        } ?: emptyList()
+
+        Log.i(TAG, "dex targets [$label]: " + result.size)
+        synchronized(cache) { cache[key] = result }
+        return result
+    }
+
+    /** Сбрасывает кэш (после обновления APK или hot reload). */
+    fun clear() {
+        synchronized(cache) { cache.clear() }
     }
 }

@@ -1,47 +1,49 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 
-/** Хуки на проверку имени хоста: verify() всегда true. */
+/**
+ * Хуки на проверку имени хоста: verify() всегда true.
+ *
+ * Имена методов verify во фреймворке стабильны, поэтому DexKit ищет методы
+ * именно с этими именами и сигнатурами в dex, а не по жёсткому списку классов.
+ * Не javax.net.ssl.HostnameVerifier: это интерфейс, его verify() абстрактный.
+ *
+ * ВАЖНО: без ограничения по именам матчер задел бы все методы
+ * (String) -> boolean во фреймворке и сломал бы system_server.
+ */
 object HostnameVerifierHooks {
 
-    private val CLASSES = arrayOf(
-        "com.android.org.conscrypt.ConscryptHostnameVerifier",
-        "okhttp3.internal.tls.OkHostnameVerifier",
-        "okhttp3.internal.tls.DefaultHostnameVerifier",
-        "com.squareup.okhttp.internal.tls.OkHostnameVerifier",
-        "com.squareup.okhttp.internal.tls.RealHostnameVerifier",
-        "org.apache.harmony.xnet.provider.jsse.HostnameVerifier",
-        "com.datatheorem.android.trustkit.pinning.OkHostnameVerifier",
-    )
+    private const val HOOK_ID = "hostname_verifier"
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        // Не javax.net.ssl.HostnameVerifier: это интерфейс, его verify() абстрактный.
-        for (className in CLASSES) {
-            try {
-                val clazz = Class.forName(className, false, cl)
-                HookHelpers.hookAll(xposed, clazz, "verify", HookHelpers.Mode.RETURN_TRUE, "hostname_verifier")
-            } catch (ignored: Throwable) {
-            }
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID,
+            paramTypes = listOf("java.lang.String", "javax.net.ssl.SSLSession"),
+            names = listOf("verify"),
+        )) {
+            hookTarget(xposed, cl, target)
         }
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID + ":host",
+            paramTypes = listOf("java.lang.String"),
+            returnType = "boolean",
+            names = listOf("verify"),
+        )) {
+            hookTarget(xposed, cl, target)
+        }
+    }
 
-        try {
-            val https = Class.forName("javax.net.ssl.HttpsURLConnection", false, cl)
-            for (m in https.declaredMethods) {
-                if (m.name == "setDefaultHostnameVerifier" || m.name == "setHostnameVerifier") {
-                    m.isAccessible = true
-                    xposed.hook(m).intercept { chain ->
-                        if (HookUtil.shouldBypass("hostname_verifier")) {
-                            HookUtil.log("hostname_verifier", "HttpsURLConnection#" + m.name)
-                            null
-                        } else {
-                            chain.proceed()
-                        }
-                    }
-                }
-            }
-        } catch (ignored: Throwable) {
+    private fun hookTarget(xposed: XposedInterface, cl: ClassLoader, target: DexTargets.Target) {
+        val method = try {
+            target.method.getMethodInstance(cl)
+        } catch (t: Throwable) {
+            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+            return
         }
+        HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_TRUE, HOOK_ID)
     }
 }

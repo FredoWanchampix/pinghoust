@@ -1,35 +1,53 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 
-/** Хуки на низкоуровневые проверки Conscrypt. */
+/**
+ * Хуки на низкоуровневые проверки Conscrypt.
+ *
+ * Цели находятся DexKit по признакам, а не по именам классов:
+ *  - методы, вызывающие verifyCertificateChain (проверка цепочки);
+ *  - методы с параметром цепочки сертификатов, обращающиеся к строкам Conscrypt.
+ */
 object ConscryptHooks {
 
-    private val CLASSES = arrayOf(
-        "com.android.org.conscrypt.OpenSSLSocketImpl",
-        "com.android.org.conscrypt.OpenSSLEngineSocketImpl",
-        "com.android.org.conscrypt.ConscryptFileDescriptorSocket",
-        "com.android.org.conscrypt.EngineSocket",
-        "com.android.org.conscrypt.NativeCrypto",
-        "com.android.org.conscrypt.TrustManagerImpl",
-        "com.google.android.gms.org.conscrypt.TrustManagerImpl",
-    )
-
-    private val METHODS = arrayOf(
-        "verifyCertificateChain", "SSL_verify_cert_chain",
-        "checkTrustedRecursive", "checkTrusted", "getTrustedChainForCertificate",
-    )
+    private const val HOOK_ID = "conscrypt"
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        for (className in CLASSES) {
-            try {
-                val clazz = Class.forName(className, false, cl)
-                for (method in METHODS) {
-                    HookHelpers.hookAll(xposed, clazz, method, HookHelpers.Mode.RETURN_NULL, "conscrypt")
-                }
-            } catch (ignored: Throwable) {
-            }
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+
+        // 1. Методы, вызывающие проверку цепочки.
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID + ":chain",
+            paramTypes = emptyList(),
+            invokes = listOf("verifyCertificateChain", "checkTrustedRecursive", "checkTrusted"),
+        )) {
+            hookTarget(xposed, cl, target)
         }
+
+        // 2. Методы, принимающие цепочку сертификатов и трогающие строки Conscrypt.
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID + ":trusted",
+            paramTypes = listOf("java.security.cert.X509Certificate[]", "java.lang.String"),
+            strings = listOf("OpenSSL", "NativeCrypto", "TrustManagerImpl", "getTrustedChainForCertificate"),
+        )) {
+            hookTarget(xposed, cl, target)
+        }
+    }
+
+    private fun hookTarget(
+        xposed: XposedInterface,
+        cl: ClassLoader,
+        target: DexTargets.Target,
+    ) {
+        val method = try {
+            target.method.getMethodInstance(cl)
+        } catch (t: Throwable) {
+            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+            return
+        }
+        HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
     }
 }

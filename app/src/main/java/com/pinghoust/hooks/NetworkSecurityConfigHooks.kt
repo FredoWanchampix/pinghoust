@@ -1,5 +1,6 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 
 /**
@@ -7,10 +8,12 @@ import io.github.libxposed.api.XposedInterface
  *  - NetworkSecurityConfig: разрешение cleartext;
  *  - NetworkSecurityPolicy: разрешение cleartext и отключение Certificate Transparency.
  *
+ * Цели находятся DexKit по строкам и сигнатурам внутри dex, а не по именам классов.
+ *
  * Пины НЕ чистятся мутацией объекта конфигурации: NetworkSecurityConfig в
  * system_server может быть общим кэшированным объектом, и изменение его полей
- * повлияло бы на всю систему. Пиннинг закрывается хуками PinTrustManager и
- * TrustManagerImpl (см. TrustManagerHooks).
+ * повлияло бы на всю систему. Пиннинг закрывается хуками на TrustManager
+ * (см. TrustManagerHooks).
  */
 object NetworkSecurityConfigHooks {
 
@@ -19,47 +22,55 @@ object NetworkSecurityConfigHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        try {
-            val clazz = Class.forName("android.security.net.config.NetworkSecurityConfig", false, cl)
-            for (m in clazz.declaredMethods) {
-                if (m.name != "isCleartextTrafficPermitted") continue
-                m.isAccessible = true
-                xposed.hook(m).intercept { chain ->
-                    if (HookUtil.shouldBypass(HOOK_ID_CONFIG)) {
-                        HookUtil.log(HOOK_ID_CONFIG, "NetworkSecurityConfig#isCleartextTrafficPermitted")
-                        true
-                    } else {
-                        chain.proceed()
-                    }
-                }
-            }
-        } catch (ignored: Throwable) {
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+
+        // NetworkSecurityConfig.isCleartextTrafficPermitted(...)
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID_CONFIG,
+            paramTypes = emptyList(),
+            strings = listOf("NetworkSecurityConfig"),
+            returnType = "boolean",
+        )) {
+            if (!target.method.name.contains("leartext")) continue
+            hookBoolean(xposed, cl, target, HOOK_ID_CONFIG, true)
         }
 
-        try {
-            val policy = Class.forName("android.security.NetworkSecurityPolicy", false, cl)
-            for (m in policy.declaredMethods) {
-                when (m.name) {
-                    "isCleartextTrafficPermitted" -> {
-                        m.isAccessible = true
-                        xposed.hook(m).intercept { chain ->
-                            if (HookUtil.shouldBypass(HOOK_ID_POLICY)) {
-                                HookUtil.log(HOOK_ID_POLICY, "NetworkSecurityPolicy#isCleartextTrafficPermitted")
-                                true
-                            } else {
-                                chain.proceed()
-                            }
-                        }
-                    }
-                    "isCertificateTransparencyVerificationRequired" -> {
-                        m.isAccessible = true
-                        xposed.hook(m).intercept { chain ->
-                            if (HookUtil.shouldBypass(HOOK_ID_POLICY)) false else chain.proceed()
-                        }
-                    }
-                }
-            }
-        } catch (ignored: Throwable) {
+        // NetworkSecurityPolicy.isCleartextTrafficPermitted(...)
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID_POLICY + ":cleartext",
+            paramTypes = emptyList(),
+            strings = listOf("NetworkSecurityPolicy"),
+            returnType = "boolean",
+        )) {
+            if (!target.method.name.contains("leartext")) continue
+            hookBoolean(xposed, cl, target, HOOK_ID_POLICY, true)
         }
+
+        // NetworkSecurityPolicy.isCertificateTransparencyVerificationRequired(...)
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID_POLICY + ":ct",
+            paramTypes = emptyList(),
+            strings = listOf("CertificateTransparency"),
+            returnType = "boolean",
+        )) {
+            hookBoolean(xposed, cl, target, HOOK_ID_POLICY, false)
+        }
+    }
+
+    private fun hookBoolean(
+        xposed: XposedInterface,
+        cl: ClassLoader,
+        target: DexTargets.Target,
+        hookId: String,
+        value: Boolean,
+    ) {
+        val method = try {
+            target.method.getMethodInstance(cl)
+        } catch (t: Throwable) {
+            HookStats.record(HookStats.GLOBAL_UID, hookId, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+            return
+        }
+        val mode = if (value) HookHelpers.Mode.RETURN_TRUE else HookHelpers.Mode.RETURN_FALSE
+        HookHelpers.hook(xposed, method, mode, hookId)
     }
 }

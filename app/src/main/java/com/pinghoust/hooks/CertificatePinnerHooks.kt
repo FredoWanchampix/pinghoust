@@ -1,16 +1,17 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Modifier
 
 /**
- * Хуки на известные реализации pinning.
+ * Хуки на реализации pinning.
  *
- * Для абстрактных интерфейсов (например, CertPinManager) прямой хук невозможен:
- * libxposed хукает только исполняемые методы. В этом случае модуль проверяет,
- * покрыт ли вызов хуком на вызывающем классе (TrustManagerImpl вызывает
- * checkChainPinning), и записывает доказательство: COVERED с именем метода
- * или NOT_COVERED, если покрывающего хука нет.
+ * Поиск через DexKit по именам методов (они стабильны в публичных библиотеках)
+ * и сигнатурам в dex. Для абстрактных интерфейсов (например, CertPinManager)
+ * прямой хук невозможен: libxposed хукает только исполняемые методы. В этом
+ * случае модуль проверяет, покрыт ли вызов хуком TrustManagerHooks, и
+ * записывает доказательство: COVERED или NOT_COVERED.
  */
 object CertificatePinnerHooks {
 
@@ -20,53 +21,45 @@ object CertificatePinnerHooks {
     /** Описание покрывающего хука из TrustManagerHooks (для текста доказательства). */
     private const val COVERING_METHOD = "checkServerTrusted из TrustManagerHooks (DexKit)"
 
-    private val CLASSES = arrayOf(
-        "com.android.org.conscrypt.CertPinManager",
-        "com.commonsware.cwac.netsecurity.conscrypt.CertPinManager",
-        "com.datatheorem.android.trustkit.pinning.PinningTrustManager",
-        "com.datatheorem.android.trustkit.pinning.TrustKitImpl",
-        "com.appcelerator.https.PinningTrustManager",
-        "appcelerator.https.PinningTrustManager",
-        "com.appmattus.certificatetransparency.internal.verifier.CertificateTransparencyTrustManager",
-        "com.worklight.wlclient.api.WLClient",
-        "com.worklight.wlclient.certificatepinning.HostNameVerifierWithCertificatePinning",
-    )
-
-    private val METHODS = arrayOf(
+    private val METHODS = listOf(
         "isChainValid", "checkChainPinning", "check", "verify",
         "checkServerTrusted", "pinTrustedCertificatePublicKey",
     )
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        for (className in CLASSES) {
-            try {
-                val clazz = Class.forName(className, false, cl)
-                if (clazz.isInterface) {
-                    // Интерфейс: хукать нечего. Проверяем, есть ли покрытие через вызывающий класс.
-                    reportCoverage(clazz, className)
-                    continue
-                }
-                for (method in METHODS) {
-                    HookHelpers.hookAll(xposed, clazz, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
-                }
-            } catch (ignored: Throwable) {
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID,
+            paramTypes = emptyList(),
+            names = METHODS,
+        )) {
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                continue
             }
+            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+        }
+
+        // Абстрактные интерфейсы: доказательство покрытия через TrustManagerHooks.
+        val abstractTargets = DexTargets.findMethods(
+            apkPath, HOOK_ID + ":abstract",
+            paramTypes = emptyList(),
+            includeAbstract = true,
+            names = METHODS,
+        )
+        val byClass = abstractTargets.filter { Modifier.isAbstract(it.method.modifiers) }.groupBy { it.method.className }
+        for ((className, targets) in byClass) {
+            reportCoverage(className, targets.joinToString(", ") { it.method.name })
         }
     }
 
     /**
-     * Для абстрактного интерфейса: ищет конкретный метод в TrustManagerImpl,
-     * который вызывает его методы. Если такой хук применён, записывает COVERED.
+     * Для абстрактного интерфейса: если хук TrustManagerHooks применён,
+     * записывает COVERED, иначе NOT_COVERED.
      */
-    private fun reportCoverage(clazz: Class<*>, className: String) {
-        val abstractMethods = clazz.declaredMethods.filter { Modifier.isAbstract(it.modifiers) }
-        if (abstractMethods.isEmpty()) {
-            return
-        }
-        val methodNames = abstractMethods.joinToString(", ") { it.name }
-        // Проверяем, что установлен именно хук на метод TrustManagerImpl,
-        // который вызывает checkChainPinning (checkServerTrusted).
+    private fun reportCoverage(className: String, methodNames: String) {
         val coveringApplied = HookStats.hasAppliedMember(HookStats.GLOBAL_UID, TRUST_HOOK_ID)
         val member = className + "#" + methodNames
         if (coveringApplied) {

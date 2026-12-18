@@ -1,9 +1,13 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 
 /**
  * Хук на начало TLS-рукопожатия у SSLSocket.
+ *
+ * startHandshake находится DexKit по имени и сигнатуре без параметров
+ * и пустому типу возврата, а не по жёсткому списку классов.
  *
  * Проверка сертификата выполняется не здесь, а в TrustManager/verifyCertificateChain,
  * поэтому хуки на те методы закрывают её. Этот хук только фиксирует факт начала
@@ -15,28 +19,21 @@ object SslSocketHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        try {
-            val clazz = Class.forName("javax.net.ssl.SSLSocket", false, cl)
-            val startHandshake = clazz.getDeclaredMethod("startHandshake")
-            startHandshake.isAccessible = true
-            xposed.hook(startHandshake).intercept { chain ->
-                if (HookUtil.shouldBypass(HOOK_ID)) {
-                    HookUtil.log(HOOK_ID, "SSLSocket#startHandshake")
-                    HookStats.markApplied(
-                        HookUtil.callerUid(), HOOK_ID, "javax.net.ssl.SSLSocket#startHandshake", "",
-                    )
-                }
-                chain.proceed()
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID,
+            paramTypes = emptyList(),
+            strings = listOf("SSLSocket"),
+            returnType = "void",
+        )) {
+            if (target.method.name != "startHandshake") continue
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+                continue
             }
-            HookStats.record(
-                HookStats.GLOBAL_UID, HOOK_ID, "javax.net.ssl.SSLSocket#startHandshake",
-                HookStats.Status.APPLIED, "",
-            )
-        } catch (t: Throwable) {
-            HookStats.record(
-                HookStats.GLOBAL_UID, HOOK_ID, "javax.net.ssl.SSLSocket#startHandshake",
-                HookStats.Status.METHOD_NOT_FOUND, t.message ?: t.javaClass.simpleName,
-            )
+            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
         }
     }
 }

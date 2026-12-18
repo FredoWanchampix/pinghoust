@@ -29,8 +29,9 @@ object HookHelpers {
     }
 
     /**
-     * Путь APK, из которого загружен класс-загрузчик (BaseDexClassLoader).
-     * Нужен DexKit: он читает dex именно этого APK.
+     * Путь к файлу, из которого загружен класс-загрузчик (BaseDexClassLoader):
+     * APK приложения или JAR/DEX фреймворка (в system_server это
+     * framework.jar/services.jar). DexKit принимает DEX, APK, JAR и ZIP.
      */
     @JvmStatic
     fun apkPathOf(classLoader: ClassLoader): String? {
@@ -46,7 +47,11 @@ object HookHelpers {
                 val fileField = element.javaClass.getDeclaredField("path")
                 fileField.isAccessible = true
                 val path = fileField.get(element) as? String
-                if (path != null && path.endsWith(".apk")) return path
+                if (path != null && (path.endsWith(".apk") || path.endsWith(".jar") ||
+                        path.endsWith(".dex") || path.endsWith(".zip"))
+                ) {
+                    return path
+                }
             }
             null
         } catch (t: Throwable) {

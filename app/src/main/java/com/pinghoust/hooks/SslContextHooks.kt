@@ -1,7 +1,7 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
-import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
@@ -11,14 +11,15 @@ import javax.net.ssl.X509TrustManager
  * Хуки на SSLContext: getDefault() отдаёт «доверяй всему» контекст,
  * setDefault() игнорируется.
  *
+ * Методы находятся DexKit по имени и сигнатуре внутри dex, а не по жёсткому
+ * списку классов.
+ *
  * init() не подменяется: метод помечен @CallerSensitive и проверяет пакет
  * вызывающего, подмена массива TrustManager могла бы дать SecurityException.
  */
 object SslContextHooks {
 
     private const val HOOK_ID = "ssl_context"
-    private const val MEMBER_GET_DEFAULT = "javax.net.ssl.SSLContext#getDefault"
-    private const val MEMBER_SET_DEFAULT = "javax.net.ssl.SSLContext#setDefault"
 
     /** TrustManager, принимающий любой сертификат. */
     val TRUST_ALL: X509TrustManager = object : X509TrustManager {
@@ -31,43 +32,37 @@ object SslContextHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val clazz = HookHelpers.loadClass(cl, "javax.net.ssl.SSLContext", HOOK_ID) ?: return
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
 
-        // getDefault хукается один раз: подмена результата на «доверяй всему» контекст.
-        try {
-            val getDefault = clazz.getDeclaredMethod("getDefault")
-            getDefault.isAccessible = true
-            xposed.hook(getDefault).intercept { chain ->
-                if (HookUtil.shouldBypass(HOOK_ID)) {
-                    HookUtil.log(HOOK_ID, MEMBER_GET_DEFAULT)
-                    HookStats.markApplied(HookUtil.callerUid(), HOOK_ID, MEMBER_GET_DEFAULT, "")
-                    val context = SSLContext.getInstance("TLS")
-                    context.init(null, TRUST_ALL_ARRAY, null as SecureRandom?)
-                    context
-                } else {
-                    chain.proceed()
-                }
+        // getDefault(): вернуть контекст «доверяй всему».
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID + ":default",
+            paramTypes = emptyList(),
+            strings = listOf("SSLContext"),
+            returnType = "javax.net.ssl.SSLContext",
+        )) {
+            if (target.method.name != "getDefault") continue
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                continue
             }
-            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, MEMBER_GET_DEFAULT, HookStats.Status.APPLIED, "")
-        } catch (t: Throwable) {
-            HookStats.record(
-                HookStats.GLOBAL_UID, HOOK_ID, MEMBER_GET_DEFAULT, HookStats.Status.HOOK_ERROR,
-                t.message ?: t.javaClass.simpleName,
-            )
+            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
         }
 
-        try {
-            val setDefault = clazz.getDeclaredMethod("setDefault", SSLContext::class.java)
-            setDefault.isAccessible = true
-            xposed.hook(setDefault).intercept { chain ->
-                if (HookUtil.shouldBypass(HOOK_ID)) null else chain.proceed()
+        // setDefault(SSLContext): игнорировать.
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID + ":setdefault",
+            paramTypes = listOf("javax.net.ssl.SSLContext"),
+            strings = listOf("SSLContext"),
+        )) {
+            if (target.method.name != "setDefault") continue
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                continue
             }
-            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, MEMBER_SET_DEFAULT, HookStats.Status.APPLIED, "")
-        } catch (t: Throwable) {
-            HookStats.record(
-                HookStats.GLOBAL_UID, HOOK_ID, MEMBER_SET_DEFAULT, HookStats.Status.METHOD_NOT_FOUND,
-                t.message ?: t.javaClass.simpleName,
-            )
+            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
         }
     }
 }

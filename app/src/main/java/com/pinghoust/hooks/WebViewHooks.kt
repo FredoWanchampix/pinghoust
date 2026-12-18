@@ -1,34 +1,34 @@
 package com.pinghoust.hooks
 
-import android.webkit.SslErrorHandler
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 
-/** Хуки на WebView: SSL-ошибку пропускаем, вызвав proceed() у обработчика. */
+/**
+ * Хуки на WebView: SSL-ошибку пропускаем, вызвав proceed() у обработчика.
+ *
+ * Метод onReceivedSslError находится DexKit по сигнатуре
+ * (WebView, SslErrorHandler, SslError): сам класс WebViewClient лежит
+ * во фреймворке, а его имя не обфусцируется, поэтому отбор по сигнатуре
+ * остаётся устойчивым и без привязки к имени класса.
+ */
 object WebViewHooks {
+
+    private const val HOOK_ID = "webview"
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        try {
-            val clazz = Class.forName("android.webkit.WebViewClient", false, cl)
-            for (m in clazz.declaredMethods) {
-                // Только SSL-ошибки: onReceivedError не связан с сертификатами,
-                // его глушение скрыло бы от приложения реальные сетевые ошибки.
-                if (m.name != "onReceivedSslError") continue
-                val methodName = m.name
-                m.isAccessible = true
-                xposed.hook(m).intercept { chain ->
-                    if (HookUtil.shouldBypass("webview")) {
-                        HookUtil.log("webview", "WebViewClient#$methodName")
-                        for (arg in chain.args) {
-                            if (arg is SslErrorHandler) arg.proceed()
-                        }
-                        null
-                    } else {
-                        chain.proceed()
-                    }
-                }
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        for (target in DexTargets.findMethods(
+            apkPath, HOOK_ID,
+            paramTypes = listOf("android.webkit.WebView", "android.webkit.SslErrorHandler", "android.net.http.SslError"),
+        )) {
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+                continue
             }
-        } catch (ignored: Throwable) {
+            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
         }
     }
 }

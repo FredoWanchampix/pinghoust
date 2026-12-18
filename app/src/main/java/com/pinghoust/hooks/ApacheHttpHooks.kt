@@ -2,7 +2,13 @@ package com.pinghoust.hooks
 
 import io.github.libxposed.api.XposedInterface
 
-/** Хуки на Apache HttpClient (android и legacy boye). */
+/**
+ * Хуки на Apache HttpClient (android и legacy boye).
+ *
+ * Исключение из правила «поиск через DexKit»: Apache HttpClient приходит из
+ * APK приложений (или как отдельная библиотека), в dex system_server его нет,
+ * поэтому DexKit в system_server его не найдёт. Имена в библиотеке стабильны.
+ */
 object ApacheHttpHooks {
 
     @JvmStatic
