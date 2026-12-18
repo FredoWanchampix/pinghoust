@@ -7,11 +7,12 @@ import java.lang.reflect.Modifier
 /**
  * Хуки на реализации pinning.
  *
- * Поиск через DexKit по именам методов (они стабильны в публичных библиотеках)
- * и сигнатурам в dex. Для абстрактных интерфейсов (например, CertPinManager)
- * прямой хук невозможен: libxposed хукает только исполняемые методы. В этом
- * случае модуль проверяет, покрыт ли вызов хуком TrustManagerHooks, и
- * записывает доказательство: COVERED или NOT_COVERED.
+ * Конкретные реализации pinning перехватываются через TrustManagerHooks:
+ * checkServerTrusted и проверки цепочки уже захуканы им, а повторный хук на
+ * тот же метод недопустим (двойной интерсептор). Эта группа только
+ * доказывает покрытие абстрактных интерфейсов (например, CertPinManager):
+ * libxposed хукает лишь исполняемые методы, поэтому записывается
+ * COVERED или NOT_COVERED с причиной.
  */
 object CertificatePinnerHooks {
 
@@ -28,41 +29,26 @@ object CertificatePinnerHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
-        val handles = ArrayList<Any>()
         val dexPaths = HookHelpers.dexPathsOf(cl)
-        if (dexPaths.isEmpty()) return handles
-        for (target in DexTargets.findMethods(
-            dexPaths, HOOK_ID,
-            paramTypes = emptyList(),
-            names = METHODS,
-        )) {
-            val method = try {
-                target.method.getMethodInstance(cl)
-            } catch (t: Throwable) {
-                continue
-            }
-            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
-            if (handle != null) handles.add(handle)
-        }
+        if (dexPaths.isEmpty()) return emptyList()
 
-        // Абстрактные интерфейсы: доказательство покрытия через TrustManagerHooks.
+        // Абстрактные методы: доказательство покрытия через TrustManagerHooks.
         val abstractTargets = DexTargets.findMethods(
             dexPaths, HOOK_ID + ":abstract",
             paramTypes = emptyList(),
             includeAbstract = true,
             names = METHODS,
         )
-        val byClass = abstractTargets.filter { Modifier.isAbstract(it.method.modifiers) }.groupBy { it.method.className }
+        val byClass = abstractTargets
+            .filter { Modifier.isAbstract(it.method.modifiers) }
+            .groupBy { it.method.className }
         for ((className, targets) in byClass) {
             reportCoverage(className, targets.joinToString(", ") { it.method.name })
         }
-        return handles
+        return emptyList()
     }
 
-    /**
-     * Для абстрактного интерфейса: если хук TrustManagerHooks применён,
-     * записывает COVERED, иначе NOT_COVERED.
-     */
+    /** Для абстрактного интерфейса: COVERED, если хук TrustManagerHooks применён, иначе NOT_COVERED. */
     private fun reportCoverage(className: String, methodNames: String) {
         val coveringApplied = HookStats.hasAppliedMember(HookStats.GLOBAL_UID, TRUST_HOOK_ID)
         val member = className + "#" + methodNames
