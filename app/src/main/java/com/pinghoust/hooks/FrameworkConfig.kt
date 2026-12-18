@@ -113,23 +113,26 @@ object FrameworkConfig {
      * contentResolver.call() от имени модуля в процессе Mixium падает с
      * SecurityException «calling package android does not match caller's uid»:
      * LSPosed числит модуль как пакет android, а uid у него - uid приложения.
-     * IContentProvider.call() принимает uid явно, поэтому проверка провайдера
-     * (по uid) проходит.
+     * ContentProvider.call() (публичный AIDL-метод провайдера) принимает
+     * callingPackage и uid явно, поэтому проверка провайдера по uid проходит.
+     * Класс провайдера берётся через рефлексию: android.content.IContentProvider
+     * скрыт от компилятора.
      */
     private fun callProvider(context: Context): Bundle? {
-        try {
-            val authority = PROVIDER_AUTHORITY
-            val provider: android.content.IContentProvider =
-                context.contentResolver.acquireProvider(authority) ?: return null
-            val bundle = Bundle()
-            bundle.putString(android.content.ContentResolver.REMOTE_CALLING_PACKAGE, context.packageName)
-            val reply = provider.call(
-                context.packageName, authority, METHOD_GET_CONFIG, null, bundle,
+        return try {
+            val resolverClass = android.content.ContentResolver::class.java
+            val acquire = resolverClass.getMethod("acquireProvider", String::class.java)
+            val provider = acquire.invoke(context.contentResolver, PROVIDER_AUTHORITY) ?: return null
+            val call = provider.javaClass.getMethod(
+                "call",
+                String::class.java, String::class.java, String::class.java,
+                String::class.java, android.os.Bundle::class.java,
             )
-            return reply
+            val bundle = Bundle()
+            call.invoke(provider, context.packageName, PROVIDER_AUTHORITY, METHOD_GET_CONFIG, null, bundle) as? Bundle
         } catch (t: Throwable) {
             Log.w(TAG, "config: direct provider call failed: " + t.javaClass.simpleName + ": " + t.message)
-            return null
+            null
         }
     }
 
