@@ -163,64 +163,6 @@ object ModuleCache {
         }
     }
 
-    /**
-     * Пишет значение в remote preferences модуля (файл <apexdata>/prefs/<пакет>/<group>.xml).
-     * Вызывается только из интерфейса модуля: приложение-цель доступа к этому каталогу не имеет.
-     * LSPosed читает файл при запросе группы и рассылает изменение подписчикам.
-     */
-    @JvmStatic
-    /**
-     * Пишет значение в remote preferences модуля (файл <apexdata>/prefs/<пакет>/<group>.xml).
-     * Вызывается только из интерфейса модуля: приложение-цель доступа к каталогу не имеет.
-     */
-    @JvmStatic
-    fun writeRemoteString(context: android.content.Context, key: String, value: String) {
-        try {
-            val root = java.io.File(LSPD_PREFS_ROOT)
-            var prefsDir: java.io.File? = null
-            for (dir in root.listFiles().orEmpty()) {
-                if (java.io.File(dir, "prefs").isDirectory) {
-                    prefsDir = java.io.File(dir, "prefs/com.pinghoust")
-                    break
-                }
-            }
-            if (prefsDir == null) return
-            if (!prefsDir.exists() && !prefsDir.mkdirs()) return
-            val file = java.io.File(prefsDir, REMOTE_GROUP + ".xml")
-            val doc = if (file.exists()) {
-                javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
-            } else {
-                val d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
-                d.appendChild(d.createElement("map"))
-                d
-            }
-            val map = doc.documentElement
-            val existing = map.getElementsByTagName("string")
-            var replaced = false
-            for (i in 0 until existing.length) {
-                val node = existing.item(i)
-                if (node.attributes.getNamedItem("name")?.nodeValue == key) {
-                    node.textContent = value
-                    replaced = true
-                }
-            }
-            if (!replaced) {
-                val el = doc.createElement("string")
-                el.setAttribute("name", key)
-                el.textContent = value
-                map.appendChild(el)
-            }
-            val transformer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
-            transformer.transform(
-                javax.xml.transform.dom.DOMSource(doc),
-                javax.xml.transform.stream.StreamResult(file),
-            )
-            file.setReadable(true, false)
-            Log.i("PinGhost", "remote preferences: " + key + "=" + value + " -> " + file)
-        } catch (t: Throwable) {
-            Log.w("PinGhost", "remote preferences write failed: " + t.message)
-        }
-    }
 
 
     fun writeStats(context: android.content.Context, lines: Array<String>) {

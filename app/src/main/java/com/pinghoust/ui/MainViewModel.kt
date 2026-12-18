@@ -127,8 +127,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val on = "mixium" in enabledHooks
                 withContext(Dispatchers.IO) {
                     com.pinghoust.ModuleCache.writeRemoteString(
-                        getApplication(), "mixium", on.toString(),
+                        getApplication<Application>(), "mixium", on.toString(),
                     )
+                    Unit
                 }
             }
             transient.value = transient.value.copy(editing = null)
