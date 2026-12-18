@@ -131,7 +131,10 @@ object FrameworkConfig {
             val bundle = Bundle()
             call.invoke(provider, context.packageName, PROVIDER_AUTHORITY, METHOD_GET_CONFIG, null, bundle) as? Bundle
         } catch (t: Throwable) {
-            Log.w(TAG, "config: direct provider call failed: " + t.javaClass.simpleName + ": " + t.message)
+            // InvocationTargetException прячет настоящую причину в cause.
+            var cause = t
+            while (cause.cause != null) cause = cause.cause!!
+            Log.w(TAG, "config: direct provider call failed: " + cause.javaClass.name + ": " + cause.message)
             null
         }
     }
