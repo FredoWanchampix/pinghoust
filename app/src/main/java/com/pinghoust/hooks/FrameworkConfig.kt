@@ -30,10 +30,8 @@ object FrameworkConfig {
     const val METHOD_GET_CONFIG = "GET_CONFIG"
     const val BUNDLE_TARGETS = "targets"
 
-    private val PREFS_PATHS = arrayOf(
-        "/data/user/0/com.pinghoust/files/datastore/pinghoust_settings.preferences_pb",
-        "/data/data/com.pinghoust/files/datastore/pinghoust_settings.preferences_pb",
-    )
+    /** Путь к файлу настроек модуля (DataStore). */
+    private const val SETTINGS_FILE = "files/datastore/pinghoust_settings.preferences_pb"
 
     @Volatile
     private var cache: Snapshot = Snapshot.EMPTY
@@ -93,7 +91,7 @@ object FrameworkConfig {
                 Log.w(TAG, "config: no context")
                 return null
             }
-            val bundle: Bundle = callProvider(context)
+            val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null)
                 ?: run {
                     Log.w(TAG, "config: provider returned null")
                     return null
@@ -108,39 +106,19 @@ object FrameworkConfig {
     }
 
     /**
-     * Вызов провайдера модуля с явным uid вызывающего.
+     * Прямое чтение файла настроек модуля.
      *
-     * contentResolver.call() от имени модуля в процессе Mixium падает с
-     * SecurityException «calling package android does not match caller's uid»:
-     * LSPosed числит модуль как пакет android, а uid у него - uid приложения.
-     * ContentProvider.call() (публичный AIDL-метод провайдера) принимает
-     * callingPackage и uid явно, поэтому проверка провайдера по uid проходит.
-     * Класс провайдера берётся через рефлексию: android.content.IContentProvider
-     * скрыт от компилятора.
+     * В процессе Mixium провайдер модуля недоступен, а /data/data/com.pinghoust
+     * закрыт правами и SELinux. Зато Mixium - приложение с доступом ко всему
+     * хранилищу, поэтому файл читается через namespace процесса модуля:
+     * /proc/<pid com.pinghoust>/root/....
      */
-    private fun callProvider(context: Context): Bundle? {
-        return try {
-            val resolverClass = android.content.ContentResolver::class.java
-            val acquire = resolverClass.getMethod("acquireProvider", String::class.java)
-            val provider = acquire.invoke(context.contentResolver, PROVIDER_AUTHORITY) ?: return null
-            val call = provider.javaClass.getMethod(
-                "call",
-                String::class.java, String::class.java, String::class.java,
-                String::class.java, android.os.Bundle::class.java,
-            )
-            val bundle = Bundle()
-            call.invoke(provider, context.packageName, PROVIDER_AUTHORITY, METHOD_GET_CONFIG, null, bundle) as? Bundle
-        } catch (t: Throwable) {
-            // InvocationTargetException прячет настоящую причину в cause.
-            var cause = t
-            while (cause.cause != null) cause = cause.cause!!
-            Log.w(TAG, "config: direct provider call failed: " + cause.javaClass.name + ": " + cause.message)
-            null
-        }
-    }
-
     private fun loadViaFile(): Snapshot? {
-        for (path in PREFS_PATHS) {
+        val paths = ArrayList<String>()
+        paths.add("/data/user/0/com.pinghoust/" + SETTINGS_FILE)
+        paths.add("/data/data/com.pinghoust/" + SETTINGS_FILE)
+        modulePid()?.let { paths.add("/proc/" + it + "/root/data/data/com.pinghoust/" + SETTINGS_FILE) }
+        for (path in paths) {
             try {
                 val file = File(path)
                 if (!file.exists()) continue
@@ -150,6 +128,24 @@ object FrameworkConfig {
             }
         }
         return null
+    }
+
+    /** pid процесса приложения модуля (его namespace видит файл настроек). */
+    private fun modulePid(): Int? {
+        return try {
+            for (dir in java.io.File("/proc").listFiles().orEmpty()) {
+                val pid = dir.name.toIntOrNull() ?: continue
+                val cmdline = try {
+                    java.io.File(dir, "cmdline").readText().trim('\u0000', ' ')
+                } catch (t: Throwable) {
+                    continue
+                }
+                if (cmdline == "com.pinghoust") return pid
+            }
+            null
+        } catch (t: Throwable) {
+            null
+        }
     }
 
     /**
