@@ -89,10 +89,20 @@ object FrameworkConfig {
             if (context == null) {
                 context = activityThreadClass.getMethod("currentApplication").invoke(null) as Context?
             }
-            if (context == null) return null
-            val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null) ?: return null
-            parse(bundle.getStringArray(BUNDLE_TARGETS))
+            if (context == null) {
+                Log.w(TAG, "config: no context")
+                return null
+            }
+            val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null)
+                ?: run {
+                    Log.w(TAG, "config: provider returned null")
+                    return null
+                }
+            val targets = bundle.getStringArray(BUNDLE_TARGETS)
+            Log.i(TAG, "config: provider returned " + (targets?.size ?: -1) + " targets")
+            parse(targets)
         } catch (t: Throwable) {
+            Log.w(TAG, "config: provider failed: " + t.javaClass.simpleName + ": " + t.message)
             null
         }
     }
