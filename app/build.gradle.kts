@@ -54,6 +54,11 @@ android {
             merges += "META-INF/xposed/*"
             excludes += "**"
         }
+        // DexKit грузит libdexkit.so через System.loadLibrary: при сжатии
+        // библиотеки в APK это даёт UnsatisfiedLinkError.
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 }
 
@@ -76,6 +81,7 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.annotation)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.dexkit)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

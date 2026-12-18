@@ -1,9 +1,15 @@
 package com.pinghoust.hooks
 
+import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
 
 /**
- * Хуки на проверку доверия сертификатов.
+ * Хуки на проверку доверия сертификатам.
+ *
+ * Классы и методы НЕ прописаны по именам: DexTargets находит в dex
+ * system_server методы, которые принимают цепочку X509Certificate и строку
+ * и обращаются к строкам доверия сертификатам. Имена обфусцируются,
+ * а строки и сигнатуры остаются.
  *
  * checkServerTrusted бросает исключение, когда цепочка не доверена.
  * Возврат null для void-метода означает «ничего не бросил», то есть проверка
@@ -11,25 +17,22 @@ import io.github.libxposed.api.XposedInterface
  */
 object TrustManagerHooks {
 
-    private val CLASSES = arrayOf(
-        "com.android.org.conscrypt.TrustManagerImpl",
-        "com.android.org.conscrypt.RootTrustManager",
-        "com.android.org.conscrypt.Platform\$TrustManagerImpl",
-        "android.security.net.config.NetworkSecurityTrustManager",
-        "android.security.net.config.PinTrustManager",
-        "com.google.android.gms.org.conscrypt.TrustManagerImpl",
-        "org.apache.harmony.xnet.provider.jsse.TrustManagerImpl",
-    )
+    private const val HOOK_ID = "trust_manager"
 
     @JvmStatic
-    fun install(xposed: XposedInterface, cl: ClassLoader) {
-        // Хуки ставятся на конкретные реализации, а не на абстрактные методы
-        // интерфейсов X509TrustManager/X509ExtendedTrustManager: libxposed
-        // не может хукать abstract-методы.
-        for (className in CLASSES) {
-            val clazz = HookHelpers.loadClass(cl, className, "trust_manager") ?: continue
-            HookHelpers.hookAll(xposed, clazz, "checkServerTrusted", HookHelpers.Mode.RETURN_NULL, "trust_manager")
-            HookHelpers.hookAll(xposed, clazz, "checkClientTrusted", HookHelpers.Mode.RETURN_NULL, "trust_manager")
+    fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
+        val handles = ArrayList<Any>()
+        val apkPath = HookHelpers.apkPathOf(cl) ?: return handles
+        for (target in DexTargets.findTrustChecks(apkPath)) {
+            val method = try {
+                target.method.getMethodInstance(cl)
+            } catch (t: Throwable) {
+                HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
+                continue
+            }
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            if (handle != null) handles.add(handle)
         }
+        return handles
     }
 }

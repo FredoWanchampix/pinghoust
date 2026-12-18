@@ -140,17 +140,17 @@ object HookStats {
         record(uid, hookId, member, Status.APPLIED, detail)
     }
 
+    /** Есть ли для uid и категории хотя бы одна применённая запись. */
+    @JvmStatic
+    fun hasAppliedMember(uid: Int, hookId: String): Boolean {
+        val map = STATS[uid] ?: return false
+        return map.values.any { it.hookId == hookId && it.status == Status.APPLIED }
+    }
+
     /** Последняя запись по uid и категории (чтобы проверить покрытие). */
     @JvmStatic
     fun get(uid: Int, hookId: String): Entry? =
         STATS[uid]?.values?.firstOrNull { it.hookId == hookId }
-
-    /** Есть ли успешная запись именно по этому методу в категории. */
-    @JvmStatic
-    fun isApplied(uid: Int, hookId: String, member: String): Boolean =
-        STATS[uid]?.values?.any {
-            it.hookId == hookId && it.member.startsWith(member) && it.status.severity == Severity.SUCCESS
-        } == true
 
     /** Сериализация: строки "uid|hookId|status|updatedAt|count|member|detail". */
     @JvmStatic

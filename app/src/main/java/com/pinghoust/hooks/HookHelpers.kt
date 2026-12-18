@@ -10,6 +10,9 @@ import java.lang.reflect.Modifier
  * Хук ставится безусловно, решение «вмешиваться или нет» принимается при каждом
  * вызове по Binder.getCallingUid() (см. HookUtil.shouldBypass). Все исходы
  * записываются в HookStats ПО КАЖДОМУ МЕТОДУ: категория (hookId) -> класс#метод.
+ *
+ * Методы возвращают дескрипторы установленных хуков: их хранит HookInstaller
+ * и снимает при hot reload.
  */
 object HookHelpers {
 
@@ -26,11 +29,38 @@ object HookHelpers {
     }
 
     /**
+     * Путь APK, из которого загружен класс-загрузчик (BaseDexClassLoader).
+     * Нужен DexKit: он читает dex именно этого APK.
+     */
+    @JvmStatic
+    fun apkPathOf(classLoader: ClassLoader): String? {
+        return try {
+            val field = ClassLoader::class.java.getDeclaredField("pathList")
+            field.isAccessible = true
+            val pathList = field.get(classLoader) ?: return null
+            val dexElementsField = pathList.javaClass.getDeclaredField("dexElements")
+            dexElementsField.isAccessible = true
+            val elements = dexElementsField.get(pathList) as? Array<*> ?: return null
+            for (element in elements) {
+                if (element == null) continue
+                val fileField = element.javaClass.getDeclaredField("path")
+                fileField.isAccessible = true
+                val path = fileField.get(element) as? String
+                if (path != null && path.endsWith(".apk")) return path
+            }
+            null
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /**
      * Ставит хук на все конкретные (не abstract) перегрузки метода
      * и записывает результат по каждой перегрузке.
      */
     @JvmStatic
-    fun hookAll(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String) {
+    fun hookAll(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String): List<Any> {
+        val handles = ArrayList<Any>()
         try {
             for (target in clazz.declaredMethods) {
                 if (target.name != method) continue
@@ -39,7 +69,7 @@ object HookHelpers {
                     // метод живёт в конкретной реализации.
                     continue
                 }
-                hookOne(xposed, clazz, target, mode, hookId)
+                hookOne(xposed, clazz, target, mode, hookId)?.let { handles.add(it) }
             }
         } catch (t: Throwable) {
             HookStats.record(
@@ -47,12 +77,13 @@ object HookHelpers {
                 t.message ?: t.javaClass.simpleName,
             )
         }
+        return handles
     }
 
     /** Ставит хук на конкретную перегрузку. */
     @JvmStatic
-    fun hook(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String, vararg params: Class<*>) {
-        try {
+    fun hook(xposed: XposedInterface, clazz: Class<*>, method: String, mode: Mode, hookId: String, vararg params: Class<*>): Any? {
+        return try {
             val target = clazz.getDeclaredMethod(method, *params)
             hookOne(xposed, clazz, target, mode, hookId)
         } catch (t: Throwable) {
@@ -60,7 +91,14 @@ object HookHelpers {
                 HookStats.GLOBAL_UID, hookId, member(clazz, method), HookStats.Status.METHOD_NOT_FOUND,
                 t.message ?: t.javaClass.simpleName,
             )
+            null
         }
+    }
+
+    /** Ставит хук на уже полученный Method. */
+    @JvmStatic
+    fun hook(xposed: XposedInterface, target: Method, mode: Mode, hookId: String): Any? {
+        return hookOne(xposed, target.declaringClass, target, mode, hookId)
     }
 
     /** Загружает класс или пишет, что его нет (нейтральный статус). */
@@ -74,19 +112,19 @@ object HookHelpers {
         }
     }
 
-    /** "Класс#метод/число параметров" для статистики: перегрузки не сливаются. */
+    /** "Класс#метод" для статистики. */
     @JvmStatic
     fun member(clazz: Class<*>, method: String): String = clazz.name + "#" + method
 
     @JvmStatic
-    fun member(clazz: Class<*>, method: java.lang.reflect.Method): String =
+    fun member(clazz: Class<*>, method: Method): String =
         clazz.name + "#" + method.name + "/" + method.parameterCount
 
-    private fun hookOne(xposed: XposedInterface, clazz: Class<*>, target: Method, mode: Mode, hookId: String): Boolean {
+    private fun hookOne(xposed: XposedInterface, clazz: Class<*>, target: Method, mode: Mode, hookId: String): Any? {
         val member = member(clazz, target)
         return try {
             target.isAccessible = true
-            xposed.hook(target).intercept { chain ->
+            val handle = xposed.hook(target).intercept { chain ->
                 val uid = HookUtil.callerUid()
                 if (HookUtil.shouldBypass(hookId)) {
                     HookUtil.log(hookId, member)
@@ -102,13 +140,13 @@ object HookHelpers {
                 }
             }
             HookStats.record(HookStats.GLOBAL_UID, hookId, member, HookStats.Status.APPLIED, "")
-            true
+            handle
         } catch (t: Throwable) {
             HookStats.record(
                 HookStats.GLOBAL_UID, hookId, member, HookStats.Status.HOOK_ERROR,
                 t.message ?: t.javaClass.simpleName,
             )
-            false
+            null
         }
     }
 

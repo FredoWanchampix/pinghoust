@@ -17,8 +17,8 @@ object CertificatePinnerHooks {
     private const val HOOK_ID = "certificate_pinner"
     private const val TRUST_HOOK_ID = "trust_manager"
 
-    /** Метод TrustManagerImpl, вызывающий CertPinManager.checkChainPinning. */
-    private const val COVERING_METHOD = "com.android.org.conscrypt.TrustManagerImpl#checkServerTrusted"
+    /** Описание покрывающего хука из TrustManagerHooks (для текста доказательства). */
+    private const val COVERING_METHOD = "checkServerTrusted из TrustManagerHooks (DexKit)"
 
     private val CLASSES = arrayOf(
         "com.android.org.conscrypt.CertPinManager",
@@ -67,12 +67,12 @@ object CertificatePinnerHooks {
         val methodNames = abstractMethods.joinToString(", ") { it.name }
         // Проверяем, что установлен именно хук на метод TrustManagerImpl,
         // который вызывает checkChainPinning (checkServerTrusted).
-        val coveringApplied = HookStats.isApplied(HookStats.GLOBAL_UID, TRUST_HOOK_ID, COVERING_METHOD)
+        val coveringApplied = HookStats.hasAppliedMember(HookStats.GLOBAL_UID, TRUST_HOOK_ID)
         val member = className + "#" + methodNames
         if (coveringApplied) {
             HookStats.record(
                 HookStats.GLOBAL_UID, HOOK_ID, member, HookStats.Status.COVERED,
-                "покрыт хуком " + COVERING_METHOD + " (вызывает checkChainPinning)",
+                "покрыт хуком " + COVERING_METHOD,
             )
         } else {
             HookStats.record(

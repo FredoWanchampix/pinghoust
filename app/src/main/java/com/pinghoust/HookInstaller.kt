@@ -1,6 +1,7 @@
 package com.pinghoust
 
 import android.util.Log
+import com.pinghoust.dex.DexKitSession
 import com.pinghoust.hooks.ApacheHttpHooks
 import com.pinghoust.hooks.CertificatePinnerHooks
 import com.pinghoust.hooks.ConscryptHooks
@@ -17,6 +18,9 @@ import io.github.libxposed.api.XposedInterface
 /**
  * Устанавливает все хуки в system_server. Каждый класс хуков сам решает,
  * какие методы существуют в этой версии Android (отсутствующие пропускаются).
+ *
+ * Возвращаемые дескрипторы установленных хуков хранятся здесь: при hot reload
+ * LSPosed просит снять старые хуки, иначе они остаются в системе дважды.
  */
 object HookInstaller {
 
@@ -25,6 +29,24 @@ object HookInstaller {
 
     @Volatile
     private var installed = false
+
+    private val handles = java.util.Collections.synchronizedList(ArrayList<Any>())
+
+    /** Снимает все ранее установленные хуки (перед hot reload). */
+    @Synchronized
+    @JvmStatic
+    fun unhookAll() {
+        for (handle in handles) {
+            try {
+                val unhook = handle.javaClass.getMethod("unhook")
+                unhook.invoke(handle)
+            } catch (ignored: Throwable) {
+            }
+        }
+        handles.clear()
+        DexKitSession.close()
+        installed = false
+    }
 
     /** Сбрасывает флаг после hot reload, чтобы хуки установились заново. */
     @JvmStatic
@@ -42,7 +64,9 @@ object HookInstaller {
         HookStats.publisher = { lines -> publishStats(lines) }
         publishState()
 
-        TrustManagerHooks.install(xposed, classLoader)
+        // Группа может вернуть дескрипторы установленных хуков (для снятия
+        // при hot reload) или ничего.
+        add(TrustManagerHooks.install(xposed, classLoader))
         SslContextHooks.install(xposed, classLoader)
         SslSocketHooks.install(xposed, classLoader)
         HostnameVerifierHooks.install(xposed, classLoader)
@@ -53,7 +77,11 @@ object HookInstaller {
         ApacheHttpHooks.install(xposed, classLoader)
         CertificatePinnerHooks.install(xposed, classLoader)
 
-        Log.i(TAG, "all hook groups processed")
+        Log.i(TAG, "all hook groups processed, handles=" + handles.size)
+    }
+
+    private fun add(newHandles: List<Any>) {
+        handles.addAll(newHandles)
     }
 
     private fun publishStats(lines: Array<String>) {

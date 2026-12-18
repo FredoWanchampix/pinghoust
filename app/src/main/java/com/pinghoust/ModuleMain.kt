@@ -14,8 +14,8 @@ import io.github.libxposed.api.XposedModuleInterface
  * приложений и переключатели хуков читаются при каждом вызове
  * (FrameworkConfig), поэтому изменения из интерфейса применяются сразу.
  *
- * Поддерживает hot reload (API 102): после установки нового APK LSPosed
- * загружает новую версию в system_server без перезагрузки устройства.
+ * Поддерживает hot reload (API 102): перед выгрузкой старые хуки снимаются
+ * (HookInstaller.unhookAll), иначе они остаются в системе дважды.
  */
 class ModuleMain : XposedModule() {
 
@@ -48,7 +48,7 @@ class ModuleMain : XposedModule() {
      */
     override fun onHotReloading(@NonNull param: XposedModuleInterface.HotReloadingParam): Boolean {
         Log.i(TAG, "ENTRY onHotReloading")
-        HookInstaller.reset()
+        HookInstaller.unhookAll()
         return true
     }
 
@@ -57,6 +57,7 @@ class ModuleMain : XposedModule() {
         for (handle in param.oldHookHandles) {
             runCatching { handle.unhook() }
         }
+        HookInstaller.reset()
         try {
             HookInstaller.install(this, javaClass.classLoader)
             Log.i(TAG, "hooks reinstalled after reload")
