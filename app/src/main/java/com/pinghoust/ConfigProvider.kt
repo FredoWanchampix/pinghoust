@@ -111,21 +111,51 @@ object ModuleCache {
     const val REMOTE_GROUP = "pinghoust"
 
     /**
+     * Каталог данных LSPosed: путь misc_path из его конфигурации.
+     * Если конфигурация недоступна, возвращается первый существующий каталог apexdata.
+     */
+    private fun dataDir(): java.io.File {
+        try {
+            val config = java.io.File("/data/adb/lspd/config/modules_config.db")
+            if (config.canRead()) {
+                val db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                    config.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+                )
+                db.rawQuery("select data from lspd_configs where key_name='misc_path'", null).use { c ->
+                    if (c.moveToFirst()) {
+                        val bytes = c.getBlob(0)
+                        // Значение - сериализованный Java-объект String: берём печатный суффикс пути.
+                        val text = String(bytes.filter { it in 32..126 }.toByteArray())
+                        // Заголовок Java-сериализации отброшен: путь начинается с '/'.
+                        val slash = text.indexOf('/')
+                        val path = if (slash >= 0) text.substring(slash) else text
+                        if (path.startsWith("/")) {
+                            db.close()
+                            return java.io.File(path)
+                        }
+                    }
+                }
+                db.close()
+            }
+        } catch (t: Throwable) {
+            Log.w("PinGhost", "lspd config read failed: " + t.message)
+        }
+        for (dir in java.io.File(LSPD_PREFS_ROOT).listFiles().orEmpty()) {
+            if (java.io.File(dir, "prefs").isDirectory) return dir
+        }
+        return java.io.File(LSPD_PREFS_ROOT)
+    }
+
+    /**
      * Пишет значение в remote preferences модуля (файл <apexdata>/prefs/<пакет>/<group>.xml).
      * Вызывается только из интерфейса модуля: приложение-цель доступа к каталогу не имеет.
      */
     @JvmStatic
     fun writeRemoteString(context: android.content.Context, key: String, value: String) {
         try {
-            val root = java.io.File(LSPD_PREFS_ROOT)
-            var prefsDir: java.io.File? = null
-            for (dir in root.listFiles().orEmpty()) {
-                if (java.io.File(dir, "prefs").isDirectory) {
-                    prefsDir = java.io.File(dir, "prefs/com.pinghoust")
-                    break
-                }
-            }
-            if (prefsDir == null) return
+            // Каталог LSPosed определяется по его конфигурации (misc_path),
+            // а не перебором: в apexdata могут быть каталоги других установок.
+            val prefsDir = java.io.File(dataDir(), "prefs/com.pinghoust")
             if (!prefsDir.exists() && !prefsDir.mkdirs()) return
             val file = java.io.File(prefsDir, REMOTE_GROUP + ".xml")
             val doc = if (file.exists()) {
