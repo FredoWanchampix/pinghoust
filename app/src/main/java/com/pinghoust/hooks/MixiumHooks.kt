@@ -93,17 +93,16 @@ object MixiumHooks {
     }
 
     /**
-     * Включён ли обход: если для uid есть запись в настройках модуля
-     * (DataStore "targets" в виде "<uid>:<hook1>,<hook2>"), решает она;
-     * если записи нет (пользователь не настраивал), обход включён, потому что
-     * Mixium уже добавлен в объявленную область модуля осознанно.
+     * Включён ли обход. Два условия сразу:
+     *  1. Mixium в объявленной области фреймворка (иначе этот код в его
+     *     процессе вообще не выполняется);
+     *  2. хук mixium включён для uid в интерфейсе модуля.
+     * По умолчанию НЕ включён: пользователь сам выбирает хуки для приложения.
      */
     private fun isEnabled(): Boolean {
         val uid = android.os.Process.myUid()
-        val configured = FrameworkConfig.hasTarget(uid)
-        val enabled = if (configured) FrameworkConfig.isEnabled(uid, HOOK_ID) else true
-        Log.i(TAG, "Mixium: uid=" + uid + " hook=" + HOOK_ID +
-            " configured=" + configured + " enabled=" + enabled)
+        val enabled = FrameworkConfig.isEnabled(uid, HOOK_ID)
+        Log.i(TAG, "Mixium: uid=" + uid + " hook=" + HOOK_ID + " enabled=" + enabled)
         return enabled
     }
 
