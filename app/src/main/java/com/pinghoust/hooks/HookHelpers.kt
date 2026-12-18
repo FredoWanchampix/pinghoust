@@ -22,7 +22,7 @@ object HookHelpers {
 
     /** Функция подмены для режима REPLACE: задаётся вызовом hook на время установки. */
     @Volatile
-    private var replaceBlock: ((io.github.libxposed.api.Hooker.Handle) -> Any?)? = null
+    private var replaceBlock: ((io.github.libxposed.api.XposedInterface.Chain) -> Any?)? = null
 
     /** Что вернуть вместо результата метода при срабатывании хука. */
     enum class Mode {
@@ -184,7 +184,7 @@ object HookHelpers {
         target: Method,
         mode: Mode,
         hookId: String,
-        block: (io.github.libxposed.api.Hooker.Handle) -> Any?,
+        block: (io.github.libxposed.api.XposedInterface.Chain) -> Any?,
     ): Any? {
         replaceBlock = block
         return try {
@@ -248,7 +248,7 @@ object HookHelpers {
         mode: Mode,
         thisObject: Any?,
         returnType: Class<*>,
-        handle: io.github.libxposed.api.Hooker.Handle,
+        handle: io.github.libxposed.api.XposedInterface.Chain,
     ): Any? = when (mode) {
         Mode.RETURN_TRUE -> if (returnType == Boolean::class.javaPrimitiveType) true else null
         Mode.RETURN_FALSE -> if (returnType == Boolean::class.javaPrimitiveType) false else null
