@@ -17,6 +17,20 @@ object DexKitSession {
     private val bridges = HashMap<String, DexKitBridge>()
 
     /**
+     * DexKit не грузит свою нативную библиотеку сам: это обязан сделать
+     * вызывающий код (README DexKit: System.loadLibrary("dexkit")).
+     * Загружаем один раз перед первым обращением к мосту.
+     */
+    private fun loadNative() {
+        try {
+            System.loadLibrary("dexkit")
+            Log.i(TAG, "dexkit native library loaded")
+        } catch (t: Throwable) {
+            Log.e(TAG, "dexkit native library failed: " + t.javaClass.simpleName + ": " + t.message, t)
+        }
+    }
+
+    /**
      * Выполняет запрос по списку dex-файлов. Возвращает первый НЕПУСТОЙ
      * результат: нужный класс может лежать в любом dex загрузчика
      * (framework.jar, services.jar, ...), а не только в первом.
@@ -25,6 +39,7 @@ object DexKitSession {
      */
     @Synchronized
     fun <T> use(paths: List<String>, query: (DexKitBridge) -> List<T>): List<T> {
+        loadNative()
         for (path in paths) {
             val bridge = try {
                 bridges[path] ?: DexKitBridge.create(path).also { bridges[path] = it }
