@@ -31,8 +31,8 @@ object NetworkSecurityConfigHooks {
             paramTypes = emptyList(),
             strings = listOf("NetworkSecurityConfig"),
             returnType = "boolean",
+            names = listOf("isCleartextTrafficPermitted"),
         )) {
-            if (!target.method.name.contains("leartext")) continue
             hookBoolean(xposed, cl, target, HOOK_ID_CONFIG, true)
         }
 
@@ -42,8 +42,8 @@ object NetworkSecurityConfigHooks {
             paramTypes = emptyList(),
             strings = listOf("NetworkSecurityPolicy"),
             returnType = "boolean",
+            names = listOf("isCleartextTrafficPermitted"),
         )) {
-            if (!target.method.name.contains("leartext")) continue
             hookBoolean(xposed, cl, target, HOOK_ID_POLICY, true)
         }
 
@@ -53,6 +53,7 @@ object NetworkSecurityConfigHooks {
             paramTypes = emptyList(),
             strings = listOf("CertificateTransparency"),
             returnType = "boolean",
+            names = listOf("isCertificateTransparencyVerificationRequired"),
         )) {
             hookBoolean(xposed, cl, target, HOOK_ID_POLICY, false)
         }

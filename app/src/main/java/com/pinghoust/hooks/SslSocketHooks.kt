@@ -26,8 +26,8 @@ object SslSocketHooks {
             paramTypes = emptyList(),
             strings = listOf("SSLSocket"),
             returnType = "void",
+            names = listOf("startHandshake"),
         )) {
-            if (target.method.name != "startHandshake") continue
             val method = try {
                 target.method.getMethodInstance(cl)
             } catch (t: Throwable) {

@@ -41,8 +41,8 @@ object SslContextHooks {
             paramTypes = emptyList(),
             strings = listOf("SSLContext"),
             returnType = "javax.net.ssl.SSLContext",
+            names = listOf("getDefault"),
         )) {
-            if (target.method.name != "getDefault") continue
             val method = try {
                 target.method.getMethodInstance(cl)
             } catch (t: Throwable) {
@@ -56,8 +56,8 @@ object SslContextHooks {
             dexPaths, HOOK_ID + ":setdefault",
             paramTypes = listOf("javax.net.ssl.SSLContext"),
             strings = listOf("SSLContext"),
+            names = listOf("setDefault"),
         )) {
-            if (target.method.name != "setDefault") continue
             val method = try {
                 target.method.getMethodInstance(cl)
             } catch (t: Throwable) {

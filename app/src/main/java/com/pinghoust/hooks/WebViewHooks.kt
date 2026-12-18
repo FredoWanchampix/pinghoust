@@ -22,6 +22,7 @@ object WebViewHooks {
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID,
             paramTypes = listOf("android.webkit.WebView", "android.webkit.SslErrorHandler", "android.net.http.SslError"),
+            names = listOf("onReceivedSslError"),
         )) {
             val method = try {
                 target.method.getMethodInstance(cl)
