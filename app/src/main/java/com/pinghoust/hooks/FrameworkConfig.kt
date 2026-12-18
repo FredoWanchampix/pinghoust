@@ -93,7 +93,7 @@ object FrameworkConfig {
                 Log.w(TAG, "config: no context")
                 return null
             }
-            val bundle: Bundle = context.contentResolver.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null)
+            val bundle: Bundle = callProvider(context)
                 ?: run {
                     Log.w(TAG, "config: provider returned null")
                     return null
@@ -104,6 +104,32 @@ object FrameworkConfig {
         } catch (t: Throwable) {
             Log.w(TAG, "config: provider failed: " + t.javaClass.simpleName + ": " + t.message)
             null
+        }
+    }
+
+    /**
+     * Вызов провайдера модуля с явным uid вызывающего.
+     *
+     * contentResolver.call() от имени модуля в процессе Mixium падает с
+     * SecurityException «calling package android does not match caller's uid»:
+     * LSPosed числит модуль как пакет android, а uid у него - uid приложения.
+     * IContentProvider.call() принимает uid явно, поэтому проверка провайдера
+     * (по uid) проходит.
+     */
+    private fun callProvider(context: Context): Bundle? {
+        try {
+            val authority = PROVIDER_AUTHORITY
+            val provider: android.content.IContentProvider =
+                context.contentResolver.acquireProvider(authority) ?: return null
+            val bundle = Bundle()
+            bundle.putString(android.content.ContentResolver.REMOTE_CALLING_PACKAGE, context.packageName)
+            val reply = provider.call(
+                context.packageName, authority, METHOD_GET_CONFIG, null, bundle,
+            )
+            return reply
+        } catch (t: Throwable) {
+            Log.w(TAG, "config: direct provider call failed: " + t.javaClass.simpleName + ": " + t.message)
+            return null
         }
     }
 
