@@ -2,6 +2,7 @@ package com.pinghoust.hooks
 
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
+import java.io.File
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -39,37 +40,62 @@ object HookHelpers {
      */
     @JvmStatic
     fun dexPathsOf(classLoader: ClassLoader): List<String> {
-        return try {
-            val field = ClassLoader::class.java.getDeclaredField("pathList")
-            field.isAccessible = true
-            val pathList = field.get(classLoader) ?: return emptyList()
-            val dexElementsField = pathList.javaClass.getDeclaredField("dexElements")
-            dexElementsField.isAccessible = true
-            val elements = dexElementsField.get(pathList) as? Array<*> ?: return emptyList()
-            val result = ArrayList<String>()
-            for (element in elements) {
-                if (element == null) continue
-                val fileField = element.javaClass.getDeclaredField("path")
-                fileField.isAccessible = true
-                // В разных версиях ART поле path - это String или java.io.File.
-                val raw = fileField.get(element)
-                val path = when (raw) {
-                    is String -> raw
-                    is java.io.File -> raw.absolutePath
-                    else -> raw?.toString()
+        val result = LinkedHashSet<String>()
+        try {
+            // pathList объявлено в BaseDexClassLoader, а не в ClassLoader:
+            // getDeclaredField ищет только в самом классе, поэтому идём по иерархии.
+            var cls: Class<*>? = classLoader.javaClass
+            var pathListField: java.lang.reflect.Field? = null
+            while (cls != null && pathListField == null) {
+                pathListField = try {
+                    cls.getDeclaredField("pathList")
+                } catch (e: NoSuchFieldException) {
+                    null
                 }
-                if (path != null && (path.endsWith(".apk") || path.endsWith(".jar") ||
-                        path.endsWith(".dex") || path.endsWith(".zip"))
-                ) {
-                    result.add(path)
+                cls = cls.superclass
+            }
+            if (pathListField != null) {
+                pathListField.isAccessible = true
+                val pathList = pathListField.get(classLoader)
+                if (pathList != null) {
+                    val dexElementsField = pathList.javaClass.getDeclaredField("dexElements")
+                    dexElementsField.isAccessible = true
+                    val elements = dexElementsField.get(pathList) as? Array<*>
+                    if (elements != null) {
+                        for (element in elements) {
+                            if (element == null) continue
+                            val fileField = element.javaClass.getDeclaredField("path")
+                            fileField.isAccessible = true
+                            // В разных версиях ART поле path - это String или java.io.File.
+                            val raw = fileField.get(element)
+                            val path = when (raw) {
+                                is String -> raw
+                                is java.io.File -> raw.absolutePath
+                                else -> raw?.toString()
+                            }
+                            if (isDexPath(path)) result.add(path!!)
+                        }
+                    }
                 }
             }
-            result
         } catch (t: Throwable) {
-            Log.w(TAG, "dexPathsOf failed: " + t.javaClass.simpleName + ": " + t.message)
-            emptyList()
+            Log.w(TAG, "dexPathsOf via class loader failed: " + t.javaClass.simpleName + ": " + t.message)
         }
+        // Запасной путь: java.class.path system_server содержит все фреймворковые jar.
+        try {
+            for (path in System.getProperty("java.class.path").orEmpty().split(File.pathSeparator)) {
+                if (isDexPath(path)) result.add(path)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "dexPathsOf via java.class.path failed: " + t.message)
+        }
+        Log.i(TAG, "dex paths: " + result.size + " " + result)
+        return result.toList()
     }
+
+    private fun isDexPath(path: String?): Boolean =
+        path != null && (path.endsWith(".apk") || path.endsWith(".jar") ||
+                path.endsWith(".dex") || path.endsWith(".zip"))
 
     /**
      * Ставит хук на все конкретные (не abstract) перегрузки метода
