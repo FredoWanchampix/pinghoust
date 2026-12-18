@@ -24,7 +24,6 @@ object SslSocketHooks {
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID,
             paramTypes = emptyList(),
-            strings = listOf("SSLSocket"),
             returnType = "void",
             names = listOf("startHandshake"),
         )) {

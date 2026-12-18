@@ -39,7 +39,6 @@ object SslContextHooks {
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID + ":default",
             paramTypes = emptyList(),
-            strings = listOf("SSLContext"),
             returnType = "javax.net.ssl.SSLContext",
             names = listOf("getDefault"),
         )) {
@@ -55,7 +54,6 @@ object SslContextHooks {
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID + ":setdefault",
             paramTypes = listOf("javax.net.ssl.SSLContext"),
-            strings = listOf("SSLContext"),
             names = listOf("setDefault"),
         )) {
             val method = try {
