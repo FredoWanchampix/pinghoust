@@ -1,12 +1,9 @@
 package com.pinghoust.dex
 
 import android.util.Log
-import org.luckypray.dexkit.query.FindClass
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.StringMatchType
-import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
-import org.luckypray.dexkit.result.ClassData
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Modifier
 
@@ -49,11 +46,13 @@ object DexTargets {
         names: List<String> = emptyList(),
     ): List<Target> {
         val key = buildString {
-            append(apkPath).append('|').append(label).append('|')
+            append(apkPath).append('|')
+            append(label).append('|')
             append(paramTypes.joinToString(",")).append('|')
             append(strings.joinToString(",")).append('|')
             append(invokes.joinToString(",")).append('|')
-            append(returnType).append('|').append(includeAbstract).append('|')
+            append(returnType).append('|')
+            append(includeAbstract).append('|')
             append(names.joinToString(","))
         }
         synchronized(cache) { cache[key] }?.let { return it }
@@ -62,7 +61,7 @@ object DexTargets {
             bridge.findMethod(
                 FindMethod.create().matcher(
                     MethodMatcher.create().apply {
-                        if (paramTypes.isNotEmpty()) paramTypes(paramTypes.toTypedArray())
+                        if (paramTypes.isNotEmpty()) paramTypes(paramTypes)
                         if (strings.isNotEmpty()) usingStrings(strings, StringMatchType.Contains)
                         if (returnType != null) this.returnType(returnType)
                         for (name in invokes) {
@@ -79,42 +78,6 @@ object DexTargets {
         } ?: emptyList()
 
         Log.i(TAG, "dex targets [$label]: " + result.size + " of " + result.map { it.key() }.take(20))
-        synchronized(cache) { cache[key] = result }
-        return result
-    }
-
-    /**
-     * Классы, в которых есть методы с заданными [paramTypes] и которые
-     * используют [strings]: возвращает все не-abstract методы таких классов.
-     */
-    fun findMethodsInClassesUsingStrings(
-        apkPath: String,
-        label: String,
-        strings: List<String>,
-        paramTypes: List<String>,
-    ): List<Target> {
-        val key = apkPath + '|' + label + '|class|' + strings.joinToString(",") + '|' + paramTypes.joinToString(",")
-        synchronized(cache) { cache[key] }?.let { return it }
-
-        val result = DexKitSession.use(apkPath) { bridge ->
-            val classes: List<ClassData> = bridge.findClass(
-                FindClass.create().matcher(
-                    ClassMatcher.create()
-                        .usingStrings(strings, StringMatchType.Contains)
-                        .methods {
-                            add(MethodMatcher.create().paramTypes(paramTypes))
-                        }
-                )
-            )
-            classes.flatMap { classData ->
-                classData.methods
-                    .filter { m -> !Modifier.isAbstract(m.modifiers) && !m.isConstructor }
-                    .filter { m -> m.paramTypeNames.map { it.replace('/', '.') } == paramTypes }
-                    .map { m -> Target(m, label) }
-            }
-        } ?: emptyList()
-
-        Log.i(TAG, "dex targets [$label]: " + result.size)
         synchronized(cache) { cache[key] = result }
         return result
     }
