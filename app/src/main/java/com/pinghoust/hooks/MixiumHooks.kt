@@ -3,6 +3,7 @@ package com.pinghoust.hooks
 import android.util.Log
 import com.pinghoust.dex.DexTargets
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Method
 
 /**
  * Обход защитных проверок окружения Mixium (com.mixagent.ai).
@@ -15,8 +16,10 @@ import io.github.libxposed.api.XposedInterface
  * Дополнительно NativeGuard.j(Context) возвращает true: иначе onCreate
  * завершает процесс (finishAffinity + killProcess).
  *
- * Хуки ставятся в процессе Mixium (объявленная область модуля), поэтому
- * Binder.getCallingUid() там не uid приложения, а локальный вызов.
+ * Хуки ставятся в процессе Mixium (объявленная область модуля) и НЕ проходят
+ * через общий фильтр HookUtil.shouldBypass: ему нужны настройки модуля, а
+ * приложение-цель не должно иметь к ним доступа. Переключатель из интерфейса
+ * читается из LSPosed remote preferences (см. ModuleCache.readRemoteString).
  *
  * Методы ищутся DexKit по имени и сигнатуре, без привязки к именам классов:
  * в Mixium они обфусцированы (y2, t1, NativeGuard) и меняются в версиях.
@@ -42,60 +45,81 @@ object MixiumHooks {
         Log.i(TAG, "Mixium: enabled by remote preferences = " + enabled)
         if (!enabled) return handles
 
+        val appUid = android.os.Process.myUid()
+
         // y2.e(MainActivity) -> t1: единственная точка сбора всех детектов.
-        val shieldTargets = DexTargets.findMethods(
+        for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID + ":shield",
             paramTypes = listOf(TARGET_PACKAGE + ".MainActivity"),
             names = listOf("e"),
-        )
-        Log.i(TAG, "Mixium shield targets: " + shieldTargets.size)
-        for (target in shieldTargets) {
+        )) {
             // Параметр MainActivity встречается и у других методов: берём только
             // те, что возвращают структуру результата проверки (boolean + List).
             if (emptyShieldResult(target.method.returnTypeName, cl) == null) {
                 Log.i(TAG, "Mixium: пропущен " + target.key() + " (не результат проверки)")
                 continue
             }
-            val method = try {
-                target.method.getMethodInstance(cl)
-            } catch (t: Throwable) {
-                Log.w(TAG, "Mixium: no method for " + target.key() + ": " + t.message)
-                continue
-            }
-            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.REPLACE, HOOK_ID) { _ ->
+            val method = methodOrNull(cl, target) ?: continue
+            hookDirect(xposed, method, appUid) { m ->
                 Log.i(TAG, "Mixium: y2.e -> пустой результат (" + target.key() + ")")
-                emptyShieldResult(method.returnType.name, cl)
-            }
-            if (handle != null) handles.add(handle)
+                emptyShieldResult(m.returnType.name, cl)
+            }?.let { handles.add(it) }
         }
 
         // NativeGuard.j(Context) -> boolean: не убивать процесс.
-        val guardTargets = DexTargets.findMethods(
+        for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID + ":guard",
             paramTypes = listOf("android.content.Context"),
             returnType = "boolean",
             names = listOf("j"),
-        )
-        Log.i(TAG, "Mixium guard targets: " + guardTargets.size)
-        for (target in guardTargets) {
-            val method = try {
-                target.method.getMethodInstance(cl)
-            } catch (t: Throwable) {
-                continue
-            }
-            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_TRUE, HOOK_ID)
-            if (handle != null) handles.add(handle)
+        )) {
+            val method = methodOrNull(cl, target) ?: continue
+            hookDirect(xposed, method, appUid) { true }?.let { handles.add(it) }
         }
         return handles
+    }
+
+    private fun methodOrNull(cl: ClassLoader, target: DexTargets.Target): Method? = try {
+        target.method.getMethodInstance(cl)
+    } catch (t: Throwable) {
+        Log.w(TAG, "Mixium: no method for " + target.key() + ": " + t.message)
+        null
+    }
+
+    /**
+     * Ставит хук без общего фильтра по настройкам и возвращает дескриптор.
+     * Решение «вмешиваться» уже принято в [install] по remote preferences.
+     */
+    private fun hookDirect(
+        xposed: XposedInterface,
+        method: Method,
+        appUid: Int,
+        replacement: (Method) -> Any?,
+    ): Any? {
+        val member = method.declaringClass.name + "#" + method.name + "/" + method.parameterCount
+        return try {
+            method.isAccessible = true
+            val handle = xposed.hook(method).intercept { chain ->
+                HookStats.markApplied(appUid, HOOK_ID, member, "")
+                replacement(method)
+            }
+            HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, member, HookStats.Status.APPLIED, "")
+            handle
+        } catch (t: Throwable) {
+            HookStats.record(
+                HookStats.GLOBAL_UID, HOOK_ID, member, HookStats.Status.HOOK_ERROR,
+                t.message ?: t.javaClass.simpleName,
+            )
+            null
+        }
     }
 
     /**
      * Пустой результат проверки: объект вида t1(false, new ArrayList()).
      *
      * Класс загружается загрузчиком цели [cl] (классы Mixium не видны из
-     * загрузчика модуля). Безопасный путь для определения подходящего класса:
-     * у t1 есть методы, возвращающие boolean и List (a, b), поэтому
-     * конструктор (boolean, List) ищется только у класса с такими методами.
+     * загрузчика модуля). Ищется конструктор (boolean, List) у класса,
+     * у которого есть поля или методы типов boolean и List.
      * Для чужих типов (void, MainActivity) это сразу даёт null.
      */
     private fun emptyShieldResult(returnTypeName: String, cl: ClassLoader): Any? {
@@ -106,8 +130,6 @@ object MixiumHooks {
                 return null
             }
             val returnType = Class.forName(returnTypeName, false, cl)
-            // Поля, не только методы: у t1 признак хранится в public final a (boolean)
-            // и b (ArrayList), геттеров у него нет.
             val members = returnType.declaredFields.map { it.type } + returnType.methods.map { it.returnType }
             val hasBool = members.any { it == Boolean::class.javaPrimitiveType }
             val hasList = members.any { java.util.List::class.java.isAssignableFrom(it) }
