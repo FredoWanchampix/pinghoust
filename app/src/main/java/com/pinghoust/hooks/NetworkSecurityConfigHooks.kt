@@ -24,9 +24,10 @@ object NetworkSecurityConfigHooks {
     private const val HOOK_ID_POLICY = "network_security_policy"
 
     @JvmStatic
-    fun install(xposed: XposedInterface, cl: ClassLoader) {
+    fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
+        val handles = ArrayList<Any>()
         val dexPaths = HookHelpers.dexPathsOf(cl)
-        if (dexPaths.isEmpty()) return
+        if (dexPaths.isEmpty()) return handles
 
         // NetworkSecurityConfig.isCleartextTrafficPermitted(...)
         for (target in DexTargets.findMethods(
@@ -34,7 +35,7 @@ object NetworkSecurityConfigHooks {
             returnType = "boolean",
             names = listOf("isCleartextTrafficPermitted"),
         )) {
-            hookBoolean(xposed, cl, target, HOOK_ID_CONFIG, true)
+            hookBoolean(xposed, cl, target, HOOK_ID_CONFIG, true, handles)
         }
 
         // NetworkSecurityPolicy.isCleartextTrafficPermitted(...)
@@ -43,7 +44,7 @@ object NetworkSecurityConfigHooks {
             returnType = "boolean",
             names = listOf("isCleartextTrafficPermitted"),
         )) {
-            hookBoolean(xposed, cl, target, HOOK_ID_POLICY, true)
+            hookBoolean(xposed, cl, target, HOOK_ID_POLICY, true, handles)
         }
 
         // NetworkSecurityPolicy.isCertificateTransparencyVerificationRequired(...)
@@ -52,8 +53,9 @@ object NetworkSecurityConfigHooks {
             returnType = "boolean",
             names = listOf("isCertificateTransparencyVerificationRequired"),
         )) {
-            hookBoolean(xposed, cl, target, HOOK_ID_POLICY, false)
+            hookBoolean(xposed, cl, target, HOOK_ID_POLICY, false, handles)
         }
+        return handles
     }
 
     private fun hookBoolean(
@@ -62,6 +64,7 @@ object NetworkSecurityConfigHooks {
         target: DexTargets.Target,
         hookId: String,
         value: Boolean,
+        handles: MutableList<Any>,
     ) {
         val method = try {
             target.method.getMethodInstance(cl)
@@ -70,6 +73,7 @@ object NetworkSecurityConfigHooks {
             return
         }
         val mode = if (value) HookHelpers.Mode.RETURN_TRUE else HookHelpers.Mode.RETURN_FALSE
-        HookHelpers.hook(xposed, method, mode, hookId)
+        val handle = HookHelpers.hook(xposed, method, mode, hookId)
+        if (handle != null) handles.add(handle)
     }
 }

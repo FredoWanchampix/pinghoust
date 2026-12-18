@@ -27,9 +27,10 @@ object CertificatePinnerHooks {
     )
 
     @JvmStatic
-    fun install(xposed: XposedInterface, cl: ClassLoader) {
+    fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
+        val handles = ArrayList<Any>()
         val dexPaths = HookHelpers.dexPathsOf(cl)
-        if (dexPaths.isEmpty()) return
+        if (dexPaths.isEmpty()) return handles
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID,
             paramTypes = emptyList(),
@@ -40,7 +41,8 @@ object CertificatePinnerHooks {
             } catch (t: Throwable) {
                 continue
             }
-            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            if (handle != null) handles.add(handle)
         }
 
         // Абстрактные интерфейсы: доказательство покрытия через TrustManagerHooks.
@@ -54,6 +56,7 @@ object CertificatePinnerHooks {
         for ((className, targets) in byClass) {
             reportCoverage(className, targets.joinToString(", ") { it.method.name })
         }
+        return handles
     }
 
     /**

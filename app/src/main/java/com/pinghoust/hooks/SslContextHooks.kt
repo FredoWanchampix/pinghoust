@@ -31,9 +31,10 @@ object SslContextHooks {
     val TRUST_ALL_ARRAY: Array<TrustManager> = arrayOf(TRUST_ALL)
 
     @JvmStatic
-    fun install(xposed: XposedInterface, cl: ClassLoader) {
+    fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
+        val handles = ArrayList<Any>()
         val dexPaths = HookHelpers.dexPathsOf(cl)
-        if (dexPaths.isEmpty()) return
+        if (dexPaths.isEmpty()) return handles
 
         // getDefault(): вернуть контекст «доверяй всему».
         for (target in DexTargets.findMethods(
@@ -47,7 +48,8 @@ object SslContextHooks {
             } catch (t: Throwable) {
                 continue
             }
-            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            if (handle != null) handles.add(handle)
         }
 
         // setDefault(SSLContext): игнорировать.
@@ -61,7 +63,9 @@ object SslContextHooks {
             } catch (t: Throwable) {
                 continue
             }
-            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            if (handle != null) handles.add(handle)
         }
+        return handles
     }
 }

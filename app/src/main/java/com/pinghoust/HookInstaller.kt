@@ -66,18 +66,19 @@ object HookInstaller {
         HookStats.publisher = { lines -> publishStats(lines) }
         publishState()
 
-        // Группа может вернуть дескрипторы установленных хуков (для снятия
-        // при hot reload) или ничего.
+        // Каждая группа возвращает дескрипторы установленных хуков:
+        // их снимают при hot reload. OkHttp и Apache - исключение: их классы
+        // приходят из APK приложений, в dex system_server их нет.
         add(TrustManagerHooks.install(xposed, classLoader))
-        SslContextHooks.install(xposed, classLoader)
-        SslSocketHooks.install(xposed, classLoader)
-        HostnameVerifierHooks.install(xposed, classLoader)
-        NetworkSecurityConfigHooks.install(xposed, classLoader)
-        WebViewHooks.install(xposed, classLoader)
-        ConscryptHooks.install(xposed, classLoader)
+        add(SslContextHooks.install(xposed, classLoader))
+        add(SslSocketHooks.install(xposed, classLoader))
+        add(HostnameVerifierHooks.install(xposed, classLoader))
+        add(NetworkSecurityConfigHooks.install(xposed, classLoader))
+        add(WebViewHooks.install(xposed, classLoader))
+        add(ConscryptHooks.install(xposed, classLoader))
         OkHttpHooks.install(xposed, classLoader)
         ApacheHttpHooks.install(xposed, classLoader)
-        CertificatePinnerHooks.install(xposed, classLoader)
+        add(CertificatePinnerHooks.install(xposed, classLoader))
 
         Log.i(TAG, "all hook groups processed, handles=" + handles.size)
     }

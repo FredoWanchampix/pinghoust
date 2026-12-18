@@ -18,9 +18,10 @@ object SslSocketHooks {
     private const val HOOK_ID = "ssl_socket"
 
     @JvmStatic
-    fun install(xposed: XposedInterface, cl: ClassLoader) {
+    fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
+        val handles = ArrayList<Any>()
         val dexPaths = HookHelpers.dexPathsOf(cl)
-        if (dexPaths.isEmpty()) return
+        if (dexPaths.isEmpty()) return handles
         for (target in DexTargets.findMethods(
             dexPaths, HOOK_ID,
             paramTypes = emptyList(),
@@ -33,7 +34,9 @@ object SslSocketHooks {
                 HookStats.record(HookStats.GLOBAL_UID, HOOK_ID, target.key(), HookStats.Status.CLASS_NOT_FOUND, t.message ?: "")
                 continue
             }
-            HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.RETURN_NULL, HOOK_ID)
+            if (handle != null) handles.add(handle)
         }
+        return handles
     }
 }
