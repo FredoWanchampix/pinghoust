@@ -29,6 +29,8 @@ object HookCatalog {
         @JvmField val summary: String,
         @JvmField val detail: String,
         @JvmField val category: Category,
+        /** Если задан: хук предлагается только этому пакету. */
+        @JvmField val onlyForPackage: String? = null,
     )
 
     private val HOOKS: MutableMap<String, Hook> = LinkedHashMap()
@@ -149,11 +151,16 @@ object HookCatalog {
                 "поэтому экран SECURITY BLOCK не показывается. Дополнительно NativeGuard.j(Context) " +
                 "возвращает true, иначе приложение убивает свой процесс при старте. " +
                 "Методы ищутся DexKit по имени и сигнатуре, без опоры на обфусцированные имена классов.",
-            Category.MIXIUM))
+            Category.MIXIUM, onlyForPackage = "com.mixagent.ai"))
     }
 
     @JvmStatic
     fun all(): List<Hook> = ORDER.mapNotNull { HOOKS[it] }
+
+    /** Хуки, которые можно предложить конкретному приложению. */
+    @JvmStatic
+    fun forPackage(packageName: String?): List<Hook> =
+        all().filter { it.onlyForPackage == null || it.onlyForPackage == packageName }
 
     @JvmStatic
     fun get(id: String): Hook? = HOOKS[id]

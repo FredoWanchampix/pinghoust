@@ -48,7 +48,8 @@ fun HookEditorDialog(
     var enabled by rememberSaveable(target.uid, stateSaver = hooksSaver) {
         mutableStateOf(target.enabledHooks.toList())
     }
-    val all = HookCatalog.all()
+    // Только хуки, применимые к этому приложению (например, обход Mixium - лишь для com.mixagent.ai).
+    val all = HookCatalog.forPackage(target.packageName)
 
     AlertDialog(
         onDismissRequest = onDismiss,
