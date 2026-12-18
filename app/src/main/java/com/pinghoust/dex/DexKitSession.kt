@@ -26,8 +26,75 @@ object DexKitSession {
             System.loadLibrary("dexkit")
             Log.i(TAG, "dexkit native library loaded")
         } catch (t: Throwable) {
-            Log.e(TAG, "dexkit native library failed: " + t.javaClass.simpleName + ": " + t.message, t)
+            Log.w(TAG, "System.loadLibrary(dexkit) failed (" + t.javaClass.simpleName + "), trying absolute paths")
+            for (path in candidateLibraryPaths()) {
+                try {
+                    System.load(path)
+                    Log.i(TAG, "dexkit native library loaded from " + path)
+                    return
+                } catch (e: Throwable) {
+                    Log.w(TAG, "load " + path + " failed: " + e.javaClass.simpleName + ": " + e.message)
+                }
+            }
         }
+    }
+
+    /**
+     * Реальные пути к libdexkit.so. LspModuleClassLoader не ищет нативные
+     * библиотеки в своём APK (в логе: couldn't find "libdexkit.so"), поэтому
+     * берём каталоги нативных библиотек загрузчика модуля напрямую и
+     * разворачиваем zip-путь "base.apk!/lib/<abi>" в настоящий каталог
+     * распакованных библиотек "<каталог установки>/lib/<abi>".
+     */
+    private fun candidateLibraryPaths(): List<String> {
+        val result = ArrayList<String>()
+        try {
+            val cl = DexKitSession::class.java.classLoader
+            var cls: Class<*>? = cl?.javaClass
+            while (cls != null) {
+                val pathList = try {
+                    val f = cls.getDeclaredField("pathList")
+                    f.isAccessible = true
+                    f.get(cl)
+                } catch (e: NoSuchFieldException) {
+                    null
+                }
+                if (pathList != null) {
+                    val field = pathList.javaClass.getDeclaredField("nativeLibraryDirectories")
+                    field.isAccessible = true
+                    val dirs = field.get(pathList) as? List<*>
+                    for (dir in dirs ?: emptyList<Any?>()) {
+                        val path = when (dir) {
+                            is java.io.File -> dir.absolutePath
+                            else -> dir?.toString()
+                        } ?: continue
+                        val marker = "!/lib/"
+                        if (path.contains(marker)) {
+                            val apkDir = path.substringBefore(marker)
+                            val abi = path.substringAfter(marker)
+                            val libDir = java.io.File(java.io.File(apkDir).parentFile, "lib")
+                            // На диске ABI может называться иначе, чем в пути внутри APK
+                            // (arm64-v8a -> arm64): берём каталог, где файл реально есть.
+                            val candidates = listOf(abi, abi.substringBefore('-'))
+                            for (candidate in candidates) {
+                                val file = java.io.File(java.io.File(libDir, candidate), "libdexkit.so")
+                                if (file.exists()) {
+                                    result.add(file.absolutePath)
+                                    break
+                                }
+                            }
+                        } else {
+                            result.add(path + "/libdexkit.so")
+                        }
+                    }
+                    break
+                }
+                cls = cls.superclass
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "native library dirs failed: " + t.message)
+        }
+        return result.distinct()
     }
 
     /**
