@@ -49,7 +49,7 @@ object MixiumHooks {
         for (target in shieldTargets) {
             // Параметр MainActivity встречается и у других методов: берём только
             // те, что возвращают структуру результата проверки (boolean + List).
-            if (emptyShieldResult(target.method.returnTypeName) == null) {
+            if (emptyShieldResult(target.method.returnTypeName, cl) == null) {
                 Log.i(TAG, "Mixium: пропущен " + target.key() + " (не результат проверки)")
                 continue
             }
@@ -65,7 +65,7 @@ object MixiumHooks {
             }
             val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.REPLACE, HOOK_ID) { _ ->
                 Log.i(TAG, "Mixium: y2.e -> пустой результат (" + target.key() + ")")
-                emptyShieldResult(method.returnType.name)
+                emptyShieldResult(method.returnType.name, cl)
             }
             if (handle != null) handles.add(handle)
         }
@@ -103,10 +103,26 @@ object MixiumHooks {
         return enabled
     }
 
-    /** Пустой результат проверки: t1(false, new ArrayList()) без знания имени класса. */
-    private fun emptyShieldResult(returnTypeName: String): Any? {
+    /**
+     * Пустой результат проверки: объект вида t1(false, new ArrayList()).
+     *
+     * Класс загружается загрузчиком цели [cl] (классы Mixium не видны из
+     * загрузчика модуля). Безопасный путь для определения подходящего класса:
+     * у t1 есть методы, возвращающие boolean и List (a, b), поэтому
+     * конструктор (boolean, List) ищется только у класса с такими методами.
+     * Для чужих типов (void, MainActivity) это сразу даёт null.
+     */
+    private fun emptyShieldResult(returnTypeName: String, cl: ClassLoader): Any? {
         return try {
-            val returnType = Class.forName(returnTypeName, false, javaClass.classLoader)
+            if (returnTypeName == "void" || returnTypeName.startsWith("java.") ||
+                returnTypeName.startsWith("android.")
+            ) {
+                return null
+            }
+            val returnType = Class.forName(returnTypeName, false, cl)
+            val hasBool = returnType.methods.any { it.returnType == Boolean::class.javaPrimitiveType }
+            val hasList = returnType.methods.any { java.util.List::class.java.isAssignableFrom(it.returnType) }
+            if (!hasBool || !hasList) return null
             val ctor = returnType.declaredConstructors.firstOrNull { c ->
                 c.parameterTypes.size == 2 &&
                     c.parameterTypes[0] == Boolean::class.javaPrimitiveType &&
@@ -115,7 +131,6 @@ object MixiumHooks {
             ctor.isAccessible = true
             ctor.newInstance(false, ArrayList<Any>())
         } catch (t: Throwable) {
-            Log.w(TAG, "Mixium: emptyShieldResult failed: " + t.message)
             null
         }
     }
