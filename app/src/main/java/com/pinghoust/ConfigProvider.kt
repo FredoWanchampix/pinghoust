@@ -25,9 +25,12 @@ class ConfigProvider : ContentProvider() {
         // system_server (uid 1000), root (0) и сам модуль. Иначе любое
         // приложение могло бы прочитать цели или подделать статистику.
         val caller = android.os.Binder.getCallingUid()
+        // Целевому приложению (например Mixium, где модуль тоже работает)
+        // конфигурация нужна, чтобы знать, какие хуки для него включены.
         val allowed = caller == android.os.Process.SYSTEM_UID ||
             caller == 0 ||
-            caller == android.os.Process.myUid()
+            caller == android.os.Process.myUid() ||
+            isConfiguredTarget(ctx, caller)
         if (!allowed) {
             android.util.Log.w("PinGhost", "ConfigProvider: отклонён вызов $method от uid $caller")
             return null
@@ -53,6 +56,17 @@ class ConfigProvider : ContentProvider() {
                 Bundle.EMPTY
             }
             else -> null
+        }
+    }
+
+    /** Настроен ли uid как цель в интерфейсе модуля (тогда ему можно читать конфиг). */
+    private fun isConfiguredTarget(context: android.content.Context, uid: Int): Boolean {
+        return try {
+            com.pinghoust.data.SettingsBridge.readBlocking(context).any { line ->
+                line.substringBefore(':').toIntOrNull() == uid
+            }
+        } catch (t: Throwable) {
+            false
         }
     }
 
