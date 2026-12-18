@@ -30,6 +30,8 @@ object HookHelpers {
         RETURN_FALSE,
         /** текущий объект (this) */
         RETURN_THIS,
+        /** своя функция подмены: значение вычисляется по chain */
+        Replace(val block: (io.github.libxposed.api.Hooker.Handle) -> Any?),
     }
 
     /**
@@ -199,7 +201,7 @@ object HookHelpers {
                 if (HookUtil.shouldBypass(hookId)) {
                     HookUtil.log(hookId, member)
                     HookStats.markApplied(uid, hookId, member, "")
-                    replace(mode, chain.thisObject, target.returnType)
+                    replace(mode, chain.thisObject, target.returnType, chain)
                 } else {
                     // Запись о каждом пропуске была бы шумом на каждом вызове системы:
                     // фиксируем только первый пропуск для этой пары uid+метод.
@@ -221,10 +223,11 @@ object HookHelpers {
     }
 
     /** Подбирает значение по режиму и типу возврата метода. */
-    private fun replace(mode: Mode, thisObject: Any?, returnType: Class<*>): Any? = when (mode) {
+    private fun replace(mode: Mode, thisObject: Any?, returnType: Class<*>, handle: io.github.libxposed.api.Hooker.Handle): Any? = when (mode) {
         Mode.RETURN_TRUE -> if (returnType == Boolean::class.javaPrimitiveType) true else null
         Mode.RETURN_FALSE -> if (returnType == Boolean::class.javaPrimitiveType) false else null
         Mode.RETURN_THIS -> thisObject
+        is Mode.Replace -> mode.block(handle)
         Mode.RETURN_NULL -> when {
             returnType == Boolean::class.javaPrimitiveType -> true
             returnType == Int::class.javaPrimitiveType -> 0

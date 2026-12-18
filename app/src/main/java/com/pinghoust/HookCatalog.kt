@@ -20,6 +20,7 @@ object HookCatalog {
         CONFIG("Конфигурация безопасности сети"),
         WEBVIEW("WebView и HTTP-клиенты"),
         LIBRARIES("Библиотеки (OkHttp, Conscrypt, Apache, pinning)"),
+        MIXIUM("Mixium (обход защитных проверок)"),
     }
 
     class Hook(
@@ -137,6 +138,18 @@ object HookCatalog {
                 "Все реализации pinning-проверки, которые я нашёл в разобранных приложениях, " +
                 "проходят и возвращают «валидно» или null.",
             Category.LIBRARIES))
+
+        add(Hook("mixium",
+            "Mixium: обход проверок",
+            "Отключает защитные детекты Mixium (CA, инструменты, Frida, LSPosed)",
+            "Работает только если Mixium (com.mixagent.ai) указан в целях модуля. " +
+                "Хукает y2.e(MainActivity), который собирает ВСЕ причины блокировки: user CA, " +
+                "пакеты инструментов перехвата, пути и порты Frida, LSPosed/Xposed в /proc/self/maps, " +
+                "потоки, отладчик, прокси и файлы инструментов в хранилище. Возвращается пустой результат, " +
+                "поэтому экран SECURITY BLOCK не показывается. Дополнительно NativeGuard.j(Context) " +
+                "возвращает true, иначе приложение убивает свой процесс при старте. " +
+                "Методы ищутся DexKit по имени и сигнатуре, без опоры на обфусцированные имена классов.",
+            Category.MIXIUM))
     }
 
     @JvmStatic
