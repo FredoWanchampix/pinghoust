@@ -39,9 +39,17 @@ object MixiumHooks {
             return handles
         }
 
-        // Переключатель из интерфейса модуля (LSPosed remote preferences:
-        // приложение-цель к ним доступа не имеет). Ключа нет - включено.
-        val enabled = com.pinghoust.ModuleCache.readRemoteString("mixium")?.toBoolean() ?: true
+        // Переключатель из интерфейса модуля через API фреймворка:
+        // xposed.getRemotePreferences() отдаёт предпочтения модуля самому коду
+        // модуля (read-only в хукаемом приложении), приложение-цель их не видит.
+        // Ключа нет - включено.
+        val enabled = try {
+            xposed.getRemotePreferences(com.pinghoust.ModuleCache.REMOTE_GROUP)
+                .getBoolean("mixium", true)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Mixium: remote preferences unavailable: " + t.message)
+            true
+        }
         Log.i(TAG, "Mixium: enabled by remote preferences = " + enabled)
         if (!enabled) return handles
 
