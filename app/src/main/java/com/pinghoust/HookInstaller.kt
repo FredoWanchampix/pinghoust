@@ -8,7 +8,6 @@ import com.pinghoust.hooks.CertificatePinnerHooks
 import com.pinghoust.hooks.ConscryptHooks
 import com.pinghoust.hooks.HookStats
 import com.pinghoust.hooks.HostnameVerifierHooks
-import com.pinghoust.hooks.MixiumHooks
 import com.pinghoust.hooks.NetworkSecurityConfigHooks
 import com.pinghoust.hooks.OkHttpHooks
 import com.pinghoust.hooks.SslContextHooks
@@ -74,7 +73,6 @@ object HookInstaller {
         add(SslContextHooks.install(xposed, classLoader))
         add(SslSocketHooks.install(xposed, classLoader))
         add(HostnameVerifierHooks.install(xposed, classLoader))
-        add(MixiumHooks.install(xposed, classLoader))
         add(NetworkSecurityConfigHooks.install(xposed, classLoader))
         add(WebViewHooks.install(xposed, classLoader))
         add(ConscryptHooks.install(xposed, classLoader))

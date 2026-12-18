@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+        Объявленная область модуля (staticScope=true): system - для хуков в system_server,
+        Mixium - для обхода его защитных проверок (хуки работают в его процессе).
+    -->
     <string-array name="xposedscope" translatable="false">
         <item>system</item>
+        <item>com.mixagent.ai</item>
     </string-array>
 </resources>

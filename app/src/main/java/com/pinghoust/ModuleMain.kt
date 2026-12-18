@@ -9,9 +9,12 @@ import io.github.libxposed.api.XposedModuleInterface
 /**
  * Точка входа модуля (META-INF/xposed/java_init.list).
  *
- * Работает только в system_server: в других процессах ничего не делает.
- * Хуки ставятся один раз при старте system_server, а список целевых
- * приложений и переключатели хуков читаются при каждом вызове
+ * Работает в двух процессах из объявленной области (scope.list):
+ *  - android (system_server): хуки TLS ставятся один раз при старте;
+ *  - com.mixagent.ai: ставятся хуки обхода его защитных проверок.
+ * В любом другом процессе модуль ничего не делает.
+ *
+ * Список целевых приложений и переключатели хуков читаются при каждом вызове
  * (FrameworkConfig), поэтому изменения из интерфейса применяются сразу.
  *
  * Поддерживает hot reload (API 102): перед выгрузкой старые хуки снимаются
@@ -32,13 +35,18 @@ class ModuleMain : XposedModule() {
     @RequiresApi(android.os.Build.VERSION_CODES.Q)
     override fun onPackageLoaded(@NonNull param: XposedModuleInterface.PackageLoadedParam) {
         if (!param.isFirstPackage) return
-        // Запасной путь: часть версий фреймворка вызывает onPackageLoaded вместо onSystemServerStarting.
-        if (param.packageName != "android") return
-        Log.i(TAG, "ENTRY onPackageLoaded pid=" + android.os.Process.myPid())
+        Log.i(TAG, "ENTRY onPackageLoaded " + param.packageName + " pid=" + android.os.Process.myPid())
         try {
-            HookInstaller.install(this, param.defaultClassLoader)
+            when (param.packageName) {
+                // Запасной путь для фреймворка: часть версий вызывает onPackageLoaded
+                // вместо onSystemServerStarting.
+                "android" -> HookInstaller.install(this, param.defaultClassLoader)
+                // Процесс Mixium: хуки обхода его защитных проверок.
+                "com.mixagent.ai" -> MixiumInstaller.install(this, param.defaultClassLoader)
+                else -> return
+            }
         } catch (t: Throwable) {
-            Log.e(TAG, "install failed", t)
+            Log.e(TAG, "install failed for " + param.packageName, t)
         }
     }
 
@@ -49,6 +57,7 @@ class ModuleMain : XposedModule() {
     override fun onHotReloading(@NonNull param: XposedModuleInterface.HotReloadingParam): Boolean {
         Log.i(TAG, "ENTRY onHotReloading")
         HookInstaller.unhookAll()
+        MixiumInstaller.unhookAll()
         return true
     }
 
@@ -58,8 +67,14 @@ class ModuleMain : XposedModule() {
             runCatching { handle.unhook() }
         }
         HookInstaller.reset()
+        MixiumInstaller.reset()
         try {
-            HookInstaller.install(this, javaClass.classLoader)
+            // system_server имеет uid SYSTEM_UID, процесс приложения - свой.
+            if (android.os.Process.myUid() == android.os.Process.SYSTEM_UID) {
+                HookInstaller.install(this, javaClass.classLoader)
+            } else {
+                MixiumInstaller.install(this, javaClass.classLoader)
+            }
             Log.i(TAG, "hooks reinstalled after reload")
         } catch (t: Throwable) {
             Log.e(TAG, "reinstall failed", t)
