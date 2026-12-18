@@ -16,11 +16,12 @@ object ConscryptHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return
 
         // 1. Методы, вызывающие проверку цепочки.
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID + ":chain",
+            dexPaths, HOOK_ID + ":chain",
             paramTypes = emptyList(),
             invokes = listOf("verifyCertificateChain", "checkTrustedRecursive", "checkTrusted"),
         )) {
@@ -29,7 +30,7 @@ object ConscryptHooks {
 
         // 2. Методы, принимающие цепочку сертификатов и трогающие строки Conscrypt.
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID + ":trusted",
+            dexPaths, HOOK_ID + ":trusted",
             paramTypes = listOf("java.security.cert.X509Certificate[]", "java.lang.String"),
             strings = listOf("OpenSSL", "NativeCrypto", "TrustManagerImpl", "getTrustedChainForCertificate"),
         )) {

@@ -19,16 +19,17 @@ object HostnameVerifierHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID,
+            dexPaths, HOOK_ID,
             paramTypes = listOf("java.lang.String", "javax.net.ssl.SSLSession"),
             names = listOf("verify"),
         )) {
             hookTarget(xposed, cl, target)
         }
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID + ":host",
+            dexPaths, HOOK_ID + ":host",
             paramTypes = listOf("java.lang.String"),
             returnType = "boolean",
             names = listOf("verify"),

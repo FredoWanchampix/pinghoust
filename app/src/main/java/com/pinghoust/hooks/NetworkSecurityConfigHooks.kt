@@ -22,11 +22,12 @@ object NetworkSecurityConfigHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return
 
         // NetworkSecurityConfig.isCleartextTrafficPermitted(...)
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID_CONFIG,
+            dexPaths, HOOK_ID_CONFIG,
             paramTypes = emptyList(),
             strings = listOf("NetworkSecurityConfig"),
             returnType = "boolean",
@@ -37,7 +38,7 @@ object NetworkSecurityConfigHooks {
 
         // NetworkSecurityPolicy.isCleartextTrafficPermitted(...)
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID_POLICY + ":cleartext",
+            dexPaths, HOOK_ID_POLICY + ":cleartext",
             paramTypes = emptyList(),
             strings = listOf("NetworkSecurityPolicy"),
             returnType = "boolean",
@@ -48,7 +49,7 @@ object NetworkSecurityConfigHooks {
 
         // NetworkSecurityPolicy.isCertificateTransparencyVerificationRequired(...)
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID_POLICY + ":ct",
+            dexPaths, HOOK_ID_POLICY + ":ct",
             paramTypes = emptyList(),
             strings = listOf("CertificateTransparency"),
             returnType = "boolean",

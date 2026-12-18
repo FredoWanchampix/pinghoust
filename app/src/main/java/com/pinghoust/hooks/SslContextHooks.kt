@@ -32,11 +32,12 @@ object SslContextHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return
 
         // getDefault(): вернуть контекст «доверяй всему».
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID + ":default",
+            dexPaths, HOOK_ID + ":default",
             paramTypes = emptyList(),
             strings = listOf("SSLContext"),
             returnType = "javax.net.ssl.SSLContext",
@@ -52,7 +53,7 @@ object SslContextHooks {
 
         // setDefault(SSLContext): игнорировать.
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID + ":setdefault",
+            dexPaths, HOOK_ID + ":setdefault",
             paramTypes = listOf("javax.net.ssl.SSLContext"),
             strings = listOf("SSLContext"),
         )) {

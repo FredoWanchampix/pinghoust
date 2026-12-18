@@ -28,9 +28,10 @@ object CertificatePinnerHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID,
+            dexPaths, HOOK_ID,
             paramTypes = emptyList(),
             names = METHODS,
         )) {
@@ -44,7 +45,7 @@ object CertificatePinnerHooks {
 
         // Абстрактные интерфейсы: доказательство покрытия через TrustManagerHooks.
         val abstractTargets = DexTargets.findMethods(
-            apkPath, HOOK_ID + ":abstract",
+            dexPaths, HOOK_ID + ":abstract",
             paramTypes = emptyList(),
             includeAbstract = true,
             names = METHODS,

@@ -1,5 +1,6 @@
 package com.pinghoust.hooks
 
+import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -16,6 +17,8 @@ import java.lang.reflect.Modifier
  */
 object HookHelpers {
 
+    private const val TAG = "PinGhost"
+
     /** Что вернуть вместо результата метода при срабатывании хука. */
     enum class Mode {
         /** null (для void-методов и методов, бросающих исключения при ошибке) */
@@ -29,33 +32,42 @@ object HookHelpers {
     }
 
     /**
-     * Путь к файлу, из которого загружен класс-загрузчик (BaseDexClassLoader):
-     * APK приложения или JAR/DEX фреймворка (в system_server это
-     * framework.jar/services.jar). DexKit принимает DEX, APK, JAR и ZIP.
+     * Все dex-файлы загрузчика (BaseDexClassLoader): APK приложения или
+     * JAR/DEX/ZIP фреймворка. В system_server фреймворк разложен по нескольким
+     * файлам (framework.jar, services.jar, ...), и нужный класс может быть
+     * в любом из них. DexKit принимает DEX, APK, JAR и ZIP.
      */
     @JvmStatic
-    fun apkPathOf(classLoader: ClassLoader): String? {
+    fun dexPathsOf(classLoader: ClassLoader): List<String> {
         return try {
             val field = ClassLoader::class.java.getDeclaredField("pathList")
             field.isAccessible = true
-            val pathList = field.get(classLoader) ?: return null
+            val pathList = field.get(classLoader) ?: return emptyList()
             val dexElementsField = pathList.javaClass.getDeclaredField("dexElements")
             dexElementsField.isAccessible = true
-            val elements = dexElementsField.get(pathList) as? Array<*> ?: return null
+            val elements = dexElementsField.get(pathList) as? Array<*> ?: return emptyList()
+            val result = ArrayList<String>()
             for (element in elements) {
                 if (element == null) continue
                 val fileField = element.javaClass.getDeclaredField("path")
                 fileField.isAccessible = true
-                val path = fileField.get(element) as? String
+                // В разных версиях ART поле path - это String или java.io.File.
+                val raw = fileField.get(element)
+                val path = when (raw) {
+                    is String -> raw
+                    is java.io.File -> raw.absolutePath
+                    else -> raw?.toString()
+                }
                 if (path != null && (path.endsWith(".apk") || path.endsWith(".jar") ||
                         path.endsWith(".dex") || path.endsWith(".zip"))
                 ) {
-                    return path
+                    result.add(path)
                 }
             }
-            null
+            result
         } catch (t: Throwable) {
-            null
+            Log.w(TAG, "dexPathsOf failed: " + t.javaClass.simpleName + ": " + t.message)
+            emptyList()
         }
     }
 

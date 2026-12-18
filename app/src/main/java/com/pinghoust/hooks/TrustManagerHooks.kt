@@ -22,9 +22,10 @@ object TrustManagerHooks {
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader): List<Any> {
         val handles = ArrayList<Any>()
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return handles
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return handles
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID,
+            dexPaths, HOOK_ID,
             paramTypes = listOf("java.security.cert.X509Certificate[]", "java.lang.String"),
             strings = listOf(
                 "X509TrustManager", "TrustManagerImpl", "checkServerTrusted",

@@ -4,8 +4,8 @@ import android.util.Log
 import org.luckypray.dexkit.DexKitBridge
 
 /**
- * Держит один DexKitBridge на APK: создание моста дорогое, поэтому оно
- * делается один раз на путь APK и переиспользуется.
+ * Держит DexKitBridge на каждый dex-файл: создание моста дорогое, поэтому оно
+ * делается один раз на путь и переиспользуется.
  *
  * Все вызовы синхронизированы: мост не рассчитан на параллельные запросы
  * из нескольких потоков system_server.
@@ -14,38 +14,44 @@ object DexKitSession {
 
     private const val TAG = "PinGhost"
 
-    private class Holder(val path: String, val bridge: DexKitBridge)
-
-    @Volatile
-    private var holder: Holder? = null
+    private val bridges = HashMap<String, DexKitBridge>()
 
     /**
-     * Выполняет запрос к dex-файлу APK. Если APK сменился (обновилось
-     * приложение), старый мост закрывается и открывается новый.
+     * Выполняет запрос по списку dex-файлов. Возвращает первый НЕПУСТОЙ
+     * результат: нужный класс может лежать в любом dex загрузчика
+     * (framework.jar, services.jar, ...), а не только в первом.
+     *
+     * Ошибка одного файла не останавливает перебор: следующий всё равно пробуется.
      */
     @Synchronized
-    fun <T> use(apkPath: String, query: (DexKitBridge) -> T): T? {
-        return try {
-            var h = holder
-            if (h == null || h.path != apkPath) {
-                h?.bridge?.close()
-                h = Holder(apkPath, DexKitBridge.create(apkPath))
-                holder = h
+    fun <T> use(paths: List<String>, query: (DexKitBridge) -> List<T>): List<T> {
+        for (path in paths) {
+            val bridge = try {
+                bridges[path] ?: DexKitBridge.create(path).also { bridges[path] = it }
+            } catch (t: Throwable) {
+                Log.w(TAG, "dexkit open failed for " + path + ": " + t.javaClass.simpleName + ": " + t.message)
+                continue
             }
-            query(h.bridge)
-        } catch (t: Throwable) {
-            Log.w(TAG, "dexkit query failed for " + apkPath + ": " + t.javaClass.simpleName + ": " + t.message)
-            null
+            val result = try {
+                query(bridge)
+            } catch (t: Throwable) {
+                Log.w(TAG, "dexkit query failed for " + path + ": " + t.javaClass.simpleName + ": " + t.message)
+                emptyList()
+            }
+            if (result.isNotEmpty()) return result
         }
+        return emptyList()
     }
 
-    /** Закрывает мост (hot reload, выгрузка модуля). */
+    /** Закрывает все мосты (hot reload, выгрузка модуля). */
     @Synchronized
     fun close() {
-        try {
-            holder?.bridge?.close()
-        } catch (ignored: Throwable) {
+        for (bridge in bridges.values) {
+            try {
+                bridge.close()
+            } catch (ignored: Throwable) {
+            }
         }
-        holder = null
+        bridges.clear()
     }
 }

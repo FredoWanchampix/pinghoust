@@ -19,9 +19,10 @@ object SslSocketHooks {
 
     @JvmStatic
     fun install(xposed: XposedInterface, cl: ClassLoader) {
-        val apkPath = HookHelpers.apkPathOf(cl) ?: return
+        val dexPaths = HookHelpers.dexPathsOf(cl)
+        if (dexPaths.isEmpty()) return
         for (target in DexTargets.findMethods(
-            apkPath, HOOK_ID,
+            dexPaths, HOOK_ID,
             paramTypes = emptyList(),
             strings = listOf("SSLSocket"),
             returnType = "void",

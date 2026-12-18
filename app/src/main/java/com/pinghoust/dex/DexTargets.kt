@@ -36,7 +36,7 @@ object DexTargets {
      * чьи имена начинаются с него.
      */
     fun findMethods(
-        apkPath: String,
+        paths: List<String>,
         label: String,
         paramTypes: List<String>,
         strings: List<String> = emptyList(),
@@ -46,7 +46,7 @@ object DexTargets {
         names: List<String> = emptyList(),
     ): List<Target> {
         val key = buildString {
-            append(apkPath).append('|')
+            append(paths.joinToString(";")).append('|')
             append(label).append('|')
             append(paramTypes.joinToString(",")).append('|')
             append(strings.joinToString(",")).append('|')
@@ -57,7 +57,7 @@ object DexTargets {
         }
         synchronized(cache) { cache[key] }?.let { return it }
 
-        val result = DexKitSession.use(apkPath) { bridge ->
+        val result = DexKitSession.use(paths) { bridge ->
             bridge.findMethod(
                 FindMethod.create().matcher(
                     MethodMatcher.create().apply {
