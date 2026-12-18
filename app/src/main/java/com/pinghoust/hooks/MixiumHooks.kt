@@ -45,10 +45,9 @@ object MixiumHooks {
             }
             // shouldBypass уже проверен в HookHelpers.hookOne: сюда попадаем,
             // только когда Mixium есть в целях и хук включён.
-            val mode = HookHelpers.Mode.Replace { _ ->
+            val handle = HookHelpers.hook(xposed, method, HookHelpers.Mode.REPLACE, HOOK_ID) { _ ->
                 emptyShieldResult(method.returnType)
             }
-            val handle = HookHelpers.hook(xposed, method, mode, HOOK_ID)
             if (handle != null) handles.add(handle)
         }
 

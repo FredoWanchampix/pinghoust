@@ -20,6 +20,10 @@ object HookHelpers {
 
     private const val TAG = "PinGhost"
 
+    /** Функция подмены для режима REPLACE: задаётся вызовом hook на время установки. */
+    @Volatile
+    private var replaceBlock: ((io.github.libxposed.api.Hooker.Handle) -> Any?)? = null
+
     /** Что вернуть вместо результата метода при срабатывании хука. */
     enum class Mode {
         /** null (для void-методов и методов, бросающих исключения при ошибке) */
@@ -30,8 +34,8 @@ object HookHelpers {
         RETURN_FALSE,
         /** текущий объект (this) */
         RETURN_THIS,
-        /** своя функция подмены: значение вычисляется по chain */
-        Replace(val block: (io.github.libxposed.api.Hooker.Handle) -> Any?),
+        /** своя функция подмены: значение вычисляет replaceBlock */
+        REPLACE,
     }
 
     /**
@@ -173,6 +177,23 @@ object HookHelpers {
         return hookOne(xposed, target.declaringClass, target, mode, hookId)
     }
 
+    /** Ставит хук с собственной подменой результата (режим [Mode.REPLACE]). */
+    @JvmStatic
+    fun hook(
+        xposed: XposedInterface,
+        target: Method,
+        mode: Mode,
+        hookId: String,
+        block: (io.github.libxposed.api.Hooker.Handle) -> Any?,
+    ): Any? {
+        replaceBlock = block
+        return try {
+            hookOne(xposed, target.declaringClass, target, mode, hookId)
+        } finally {
+            replaceBlock = null
+        }
+    }
+
     /** Загружает класс или пишет, что его нет (нейтральный статус). */
     @JvmStatic
     fun loadClass(classLoader: ClassLoader, className: String, hookId: String): Class<*>? {
@@ -223,11 +244,16 @@ object HookHelpers {
     }
 
     /** Подбирает значение по режиму и типу возврата метода. */
-    private fun replace(mode: Mode, thisObject: Any?, returnType: Class<*>, handle: io.github.libxposed.api.Hooker.Handle): Any? = when (mode) {
+    private fun replace(
+        mode: Mode,
+        thisObject: Any?,
+        returnType: Class<*>,
+        handle: io.github.libxposed.api.Hooker.Handle,
+    ): Any? = when (mode) {
         Mode.RETURN_TRUE -> if (returnType == Boolean::class.javaPrimitiveType) true else null
         Mode.RETURN_FALSE -> if (returnType == Boolean::class.javaPrimitiveType) false else null
         Mode.RETURN_THIS -> thisObject
-        is Mode.Replace -> mode.block(handle)
+        Mode.REPLACE -> replaceBlock?.invoke(handle)
         Mode.RETURN_NULL -> when {
             returnType == Boolean::class.javaPrimitiveType -> true
             returnType == Int::class.javaPrimitiveType -> 0
