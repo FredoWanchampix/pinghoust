@@ -9,6 +9,8 @@ import com.pinghoust.data.HookStatsReader
 import com.pinghoust.data.SettingsRepository
 import com.pinghoust.ui.theme.ThemeMode
 import com.pinghoust.ui.theme.ThemeVariant
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -119,6 +121,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val current = repository.current().targets.toMutableMap()
             if (enabledHooks.isEmpty()) current.remove(uid) else current[uid] = enabledHooks
             repository.setTargets(current)
+            // Mixium читает переключатель через LSPosed remote preferences,
+            // а не через данные модуля (у приложения нет к ним доступа).
+            if (resolvePackage(uid) == "com.mixagent.ai") {
+                val on = "mixium" in enabledHooks
+                withContext(Dispatchers.IO) {
+                    com.pinghoust.ModuleCache.writeRemoteString(
+                        getApplication(), "mixium", on.toString(),
+                    )
+                }
+            }
             transient.value = transient.value.copy(editing = null)
         }
     }

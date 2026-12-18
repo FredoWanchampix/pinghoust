@@ -36,6 +36,12 @@ object MixiumHooks {
             return handles
         }
 
+        // Переключатель из интерфейса модуля (LSPosed remote preferences:
+        // приложение-цель к ним доступа не имеет). Ключа нет - включено.
+        val enabled = com.pinghoust.ModuleCache.readRemoteString("mixium")?.toBoolean() ?: true
+        Log.i(TAG, "Mixium: enabled by remote preferences = " + enabled)
+        if (!enabled) return handles
+
         // y2.e(MainActivity) -> t1: единственная точка сбора всех детектов.
         val shieldTargets = DexTargets.findMethods(
             dexPaths, HOOK_ID + ":shield",
